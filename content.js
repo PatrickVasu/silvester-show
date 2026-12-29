@@ -51,7 +51,7 @@ window.INHALT = {
     ["eine Tiefkühlpizza", "den Finanzbeamten", "einen aufblasbaren Flamingo", "die Fritteuse", "das Fondue"],
     ["im Kreisverkehr", "kurz vor Mitternacht", "auf dem Dixi-Klo", "unter dem Weihnachtsbaum", "im Wartezimmer beim Urologen"]
   ],
-  // [Begriff, Wortteile, die beim Raten vorkommen müssen; | trennt gleichwertige]
+  // [Begriff, wichtige Wortteile für den Hinweis „fast!“; | trennt gleichwertige]
   kritzel: {
     "Völliger Quatsch": [
       ["Betrunkene Giraffe", ["betrunk|besoff|blau", "giraff"]],
@@ -124,7 +124,7 @@ window.INHALT = {
       ["Die Katze im Sack kaufen", ["katze", "sack"]],
       ["Den Bock zum Gärtner machen", ["bock", "gärtner"]],
       ["Schwein gehabt", ["schwein"]],
-      ["Einen Frosch im Hals haben", ["frosch", "hals"]],
+      ["Ein Frosch im Hals", ["frosch", "hals"]],
       ["Ein Brett vor dem Kopf", ["brett", "kopf"]],
       ["Im Glashaus mit Steinen werfen", ["glashaus", "stein"]],
       ["Den Faden verlieren", ["faden"]],
@@ -140,10 +140,10 @@ window.INHALT = {
       ["Einen Vogel haben", ["vogel"]],
       ["Die Kuh vom Eis holen", ["kuh", "eis"]],
       ["Perlen vor die Säue werfen", ["perle", "säue|sau|schwein"]],
-      ["Jemandem einen Bären aufbinden", ["bär", "bind|bund"]],
-      ["Jemandem auf der Nase herumtanzen", ["nase", "tanz"]],
+      ["Einen Bären aufbinden", ["bär", "bind|bund"]],
+      ["Auf der Nase herumtanzen", ["nase", "tanz"]],
       ["Um den heißen Brei reden", ["brei"]],
-      ["Leichen im Keller haben", ["leiche", "keller"]],
+      ["Leichen im Keller", ["leiche", "keller"]],
       ["Den Teufel an die Wand malen", ["teufel", "wand"]],
       ["Lügen haben kurze Beine", ["lüge|lügt", "bein"]],
       ["Aus der Haut fahren", ["haut"]],

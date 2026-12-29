@@ -76,12 +76,27 @@ function netState() {
   net.textContent = msg; net.hidden = !msg;
 }
 
+// ---------------------------------------------------------------- Raten: nahezu der Wortlaut
+// Egal sind Groß- und Kleinschreibung, Satzzeichen, Artikel, „im“ statt „in“ und kleine Tippfehler. Fehlende Wörter zählen als falsch.
+const KURZ = { im: "in", am: "an", beim: "bei", vom: "von", zum: "zu", zur: "zu", durchs: "durch", ins: "in", ans: "an" };
+const glatt = (s) => s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w && !/^(der|die|das|den|dem|des|ein|eine|einen|einem|einer)$/.test(w)).map((w) => KURZ[w] || w);
+function abstand(a, b) {
+  let v = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) n[j] = Math.min(v[j] + 1, n[j - 1] + 1, v[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); v = n; }
+  return v[b.length];
+}
+const trifft = (tipp, wort) => {
+  const a = glatt(tipp), b = glatt(wort);
+  if (a.length !== b.length) return abstand(a.join(""), b.join("")) <= 1; // nur anders getrennt, z. B. „Wunder Kerze“
+  return b.every((w, i) => abstand(a[i], w) <= (w.length < 4 ? 0 : w.length < 7 ? 1 : 2));
+};
+
 // ---------------------------------------------------------------- Gastgeber
 const DAUER = { lx_write: 100, lx_vote: 50, satz_write: 130, satz_vote: 50, kr_pick: 45, kr_draw: 90 };
 const SPIELE = {
   lexikon: { n: "Lügen-Lexikon", t: "Ein seltsames Wort erscheint, das es wirklich gibt. Erfindet eine Erklärung, die echt klingt. Danach sucht ihr die wahre.", p: "500 Punkte für die Wahrheit, 300 für jeden, der auf dich reinfällt." },
   satz: { n: "Satz-Unfall", t: "Jeder schreibt vier Satzteile. Ich würfle alles durcheinander, und ihr wählt den schlimmsten Unfall.", p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
-  kritzel: { n: "Kritzel-Katastrophe", t: "Eine Person malt etwas Absurdes, alle anderen tippen, was es sein soll. Buchstaben malen gilt nicht.", p: "Je schneller geraten, desto mehr Punkte. Auch fürs Malen gibt es welche." }
+  kritzel: { n: "Kritzel-Katastrophe", t: "Eine Person malt etwas Absurdes, alle anderen tippen, was es sein soll, und zwar möglichst im genauen Wortlaut. Buchstaben malen gilt nicht.", p: "Je schneller geraten, desto mehr Punkte. Auch fürs Malen gibt es welche." }
 };
 const line = (k) => { const ps = S.players; return pick(I.knaller[k]).replace("{n}", ps.length ? pick(ps).name : "Horst"); };
 
@@ -210,11 +225,11 @@ const H = {
     const d = S.ph.d; if (!txt || id === d.who) return;
     const it = KR.find((x) => x[0] === S.word), low = txt.toLowerCase();
     const hits = it[1].filter((g) => g.split("|").some((w) => low.includes(w))).length;
-    if (hits === it[1].length) {
+    if (trifft(txt, S.word)) {
       const pts = Math.max(150, 500 - d.right.length * 100);
       d.right.push(id); this.give(id, pts); this.give(d.who, 150); S.stat[id].raten++; S.done.push(id);
       d.feed.push({ id, ok: 1 });
-    } else d.feed.push({ id, x: txt, near: hits > 0 ? 1 : 0 });
+    } else d.feed.push({ id, x: txt, near: hits === it[1].length ? 2 : hits > 0 ? 1 : 0 });
     d.feed = d.feed.slice(-14); this.sync(); this.check();
   },
   check() {
@@ -368,7 +383,7 @@ function live() {
   const w = $("#wait");
   if (w) { const o = V.active.filter((x) => !V.done.includes(x) && P(x).id); w.innerHTML = o.length ? `Wir warten noch auf ${o.map((x) => chip(P(x), P(x).on ? "" : "off")).join(" ")}` : "Alle fertig!"; }
   const f = $("#feed");
-  if (f && V.d.feed) f.innerHTML = V.d.feed.slice().reverse().map((g) => g.ok ? `<li class="ok">${nm(g.id)} hat es erraten!</li>` : `<li><b>${nm(g.id)}:</b> ${h(g.x)}${g.near ? ' <em>fast!</em>' : ""}</li>`).join("");
+  if (f && V.d.feed) f.innerHTML = V.d.feed.slice().reverse().map((g) => g.ok ? `<li class="ok">${nm(g.id)} hat es erraten!</li>` : g.near === 2 ? (g.id === me.id ? `<li><b>${h(g.x)}</b> <em>Ganz nah! Jetzt noch der genaue Wortlaut.</em></li>` : `<li><b>${nm(g.id)}</b> <em>ist ganz nah dran!</em></li>`) : `<li><b>${nm(g.id)}:</b> ${h(g.x)}${g.near ? ' <em>fast!</em>' : ""}</li>`).join("");
   const l = $("#lp");
   if (l) l.innerHTML = V.players.map((p) => `<li>${chip(p, p.on ? "" : "off")}${isHost() && p.id !== me.id ? `<button class="x" data-a="kick" data-v="${h(p.id)}" aria-label="${h(p.name)} entfernen">×</button>` : ""}</li>`).join("") || "<li>Noch niemand da.</li>";
   const s = $("#startb"); if (s) { const n = V.players.length; s.disabled = n < 3 || !V.games.length; s.textContent = n < 3 ? `Noch ${3 - n} ${3 - n === 1 ? "Person" : "Personen"} nötig` : "Show starten"; }
@@ -404,7 +419,7 @@ function screen() {
     case "kr_pick": return d.who === me.id ? (done ? `<div class="mid"><h1>Gleich geht’s los</h1></div>` : `<h1>Du malst! Such dir etwas aus.</h1><div class="list">${d.opts.map((o) => `<button class="label" data-a="act" data-v="${h(o.w)}"><small>${h(o.g)}</small><b>${h(o.w)}</b></button>`).join("")}</div><button class="soft" data-a="neu">Andere Begriffe zeigen</button>`) : `<div class="mid"><div class="big">${EMO[P(d.who).em]}</div><h1>${nm(d.who)} malt gleich</h1><p class="sub">Senkt eure Erwartungen.</p></div>`;
     case "kr_draw": { const D = d.who === me.id, cv = `<canvas id="cv" width="800" height="800" class="${D ? "dr" : ""}" aria-label="Zeichenfläche"></canvas>`;
       if (D) return `<h2 class="q">Male:</h2><h1>${h(d.word)}</h1>${cv}<div class="tools">${["#10261E", "#D62246", "#1C7ED6", "#2B9348", "#F2A900", "#8B5E3C", "#ffffff"].map((c) => `<button class="col" data-a="col" data-v="${c}" aria-pressed="${c === Ink.color}" style="background:${c}" aria-label="${{ "#10261E": "Schwarz", "#D62246": "Rot", "#1C7ED6": "Blau", "#2B9348": "Grün", "#F2A900": "Gelb", "#8B5E3C": "Braun", "#ffffff": "Radierer" }[c]}">${c === "#ffffff" ? "🧽" : ""}</button>`).join("")}</div><div class="two"><button class="soft" data-a="undo">Rückgängig</button><button class="soft" data-a="clr">Alles weg</button></div><ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`;
-      return `<h2 class="q">${nm(d.who)} malt. Was soll das sein?</h2>${cv}${V.done.includes(id) ? `<h1>Erraten! Pssst.</h1>` : !V.active.includes(id) ? "" : `<form id="gf" class="row"><input id="gi" data-focus maxlength="40" autocomplete="off" enterkeyhint="send" placeholder="Dein Tipp" aria-label="Dein Tipp"><button class="go">Raten</button></form>`}<ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`; }
+      return `<h2 class="q">${nm(d.who)} malt. Was soll das sein?</h2><p class="luecke" aria-label="${d.word.split(" ").length} Wörter">${d.word.split(" ").map((w) => `<span>${w.replace(/[^-]/g, "_")}</span>`).join("")}</p>${cv}${V.done.includes(id) ? `<h1>Erraten! Pssst.</h1>` : !V.active.includes(id) ? "" : `<form id="gf" class="row"><input id="gi" data-focus maxlength="40" autocomplete="off" enterkeyhint="send" placeholder="Dein Tipp" aria-label="Dein Tipp"><button class="go">Raten</button></form>`}<ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`; }
     case "kr_r": return `<h2 class="q">Das war doch ganz klar:</h2><h1>${h(d.word)}</h1><canvas id="cv" width="800" height="800" aria-label="Zeichnung"></canvas><p class="lead">${d.right.length ? `Erkannt von ${d.right.map(nm).join(", ")}.` : `Niemand hat es erkannt. ${nm(d.who)} bleibt bitte bei Buchstaben.`}</p>${nextBtn()}`;
     case "score": return `<h1 class="huge">Zwischenstand</h1>${rank()}${knaller()}${nextBtn("Nächstes Spiel")}`;
     case "finale": { const R = V.players.slice().sort((a, b) => b.score - a.score), A = (p) => d.a[p.id]; 

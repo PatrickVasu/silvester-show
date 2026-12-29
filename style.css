@@ -89,3 +89,4 @@ dialog{border:0;background:var(--glas);color:#fff;border-radius:8px;padding:22px
 #toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#fff;color:var(--tinte);padding:10px 20px;border-radius:999px;z-index:20;font-weight:700}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 #who,#code{white-space:nowrap}#who{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.luecke{display:flex;flex-wrap:wrap;gap:4px 18px;font:700 1.2rem/1.2 Atkinson,sans-serif;letter-spacing:.16em;color:var(--gold)}
