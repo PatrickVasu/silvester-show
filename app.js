@@ -76,9 +76,8 @@ function netState() {
 }
 
 // ---------------------------------------------------------------- Gastgeber
-const DAUER = { wer: 40, lx_write: 100, lx_vote: 50, satz_write: 130, satz_vote: 50, kr_pick: 20, kr_draw: 90 };
+const DAUER = { lx_write: 100, lx_vote: 50, satz_write: 130, satz_vote: 50, kr_pick: 20, kr_draw: 90 };
 const SPIELE = {
-  wer: { n: "Wer von uns …?", t: "Ihr seht eine Frage und tippt geheim auf die Person, zu der sie passt. Ja, auch auf euch selbst.", p: "200 Punkte, wenn du mit der Mehrheit stimmst." },
   lexikon: { n: "Lügen-Lexikon", t: "Ein seltsames Wort erscheint, das es wirklich gibt. Erfindet eine Erklärung, die echt klingt. Danach sucht ihr die wahre.", p: "500 Punkte für die Wahrheit, 300 für jeden, der auf dich reinfällt." },
   satz: { n: "Satz-Unfall", t: "Jeder schreibt vier Satzteile. Ich würfle alles durcheinander, und ihr wählt den schlimmsten Unfall.", p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
   kritzel: { n: "Kritzel-Katastrophe", t: "Eine Person malt etwas Absurdes, alle anderen tippen, was es sein soll. Buchstaben malen gilt nicht.", p: "Je schneller geraten, desto mehr Punkte. Auch fürs Malen gibt es welche." }
@@ -91,7 +90,7 @@ const H = {
     code = mode === "pass" ? "----" : Array.from({ length: 4 }, () => A[rnd(A.length)]).join("");
     role = mode === "pass" ? "pass" : "host";
     S = { mode, code, players: [], ph: { k: uid(), type: "lobby", d: {} }, done: [], active: [], end: null, left: null, paused: false,
-      games: mode === "pass" ? ["wer", "lexikon", "satz"] : ["wer", "lexikon", "satz", "kritzel"], len: "normal", slow: true, own: [], used: store.get("used") || {}, stat: {}, at: Date.now() };
+      games: mode === "pass" ? ["lexikon", "satz"] : ["lexikon", "satz", "kritzel"], len: "normal", slow: true, used: store.get("used") || {}, stat: {}, at: Date.now() };
     if (mode !== "pass") this.add(me.id, me.name, me.em);
     S.say = line("lobby");
     connect(); this.sync();
@@ -104,7 +103,7 @@ const H = {
     while (S.players.some((p) => p.name.toLowerCase() === n.toLowerCase())) n = name + " " + i++;
     const p = { id: String(id).slice(0, 20), name: n, em: Number.isInteger(em) && EMO[em] ? em : rnd(EMO.length), score: 0, seen: Date.now() };
     S.players.push(p);
-    S.stat[p.id] = { luege: 0, naiv: 0, wer: 0, raten: 0, satz: 0 };
+    S.stat[p.id] = { luege: 0, naiv: 0, raten: 0, satz: 0 };
     return p;
   },
   on(p) { return S.mode === "pass" || p.id === me.id || Date.now() - p.seen < 20000; },
@@ -148,19 +147,18 @@ const H = {
     return out;
   },
   start() {
-    const L = { kurz: [3, 2, 1, 3], normal: [5, 3, 2, 5], lang: [8, 5, 3, 8] }[S.len];
+    const L = { kurz: [2, 1, 3], normal: [3, 2, 5], lang: [5, 3, 8] }[S.len];
     const st = [];
     for (const g of S.games) {
       st.push({ s: "intro", g });
-      if (g === "wer") { const own = shuffle(S.own).slice(0, L[0]); shuffle([...own, ...this.draw("wer", I.wer, L[0] - own.length)]).forEach((q) => st.push({ s: "wer", q })); }
-      if (g === "lexikon") this.draw("lexikon", I.lexikon, L[1], (x) => x[0]).forEach((w) => st.push({ s: "lexikon", w }));
-      if (g === "satz") for (let i = 0; i < L[2]; i++) st.push({ s: "satz" });
-      if (g === "kritzel") for (let i = 0; i < Math.min(L[3], S.players.length); i++) st.push({ s: "kritzel", i });
+      if (g === "lexikon") this.draw("lexikon", I.lexikon, L[0], (x) => x[0]).forEach((w) => st.push({ s: "lexikon", w }));
+      if (g === "satz") for (let i = 0; i < L[1]; i++) st.push({ s: "satz" });
+      if (g === "kritzel") for (let i = 0; i < Math.min(L[2], S.players.length); i++) st.push({ s: "kritzel", i });
       st.push({ s: "score" });
     }
     st.pop(); st.push({ s: "finale" });
     S.steps = st; S.i = -1; S.krDone = [];
-    S.players.forEach((p) => { p.score = 0; S.stat[p.id] = { luege: 0, naiv: 0, wer: 0, raten: 0, satz: 0 }; });
+    S.players.forEach((p) => { p.score = 0; S.stat[p.id] = { luege: 0, naiv: 0, raten: 0, satz: 0 }; });
     this.next();
   },
   next() {
@@ -170,7 +168,6 @@ const H = {
     if (s.s === "intro") { S.say = line(s.g); this.phase("intro", { g: s.g }); }
     else if (s.s === "score") { S.say = line("score"); this.phase("score", {}); }
     else if (s.s === "finale") this.finale();
-    else if (s.s === "wer") this.phase("wer", { q: s.q });
     else if (s.s === "lexikon") this.phase("lx_write", { w: s.w[0] });
     else if (s.s === "satz") this.phase("satz_write", {});
     else if (s.s === "kritzel") {
@@ -185,8 +182,7 @@ const H = {
     if (!S || k !== S.ph.k || S.paused) return;
     if (!S.active.includes(id) || S.done.includes(id)) return;
     const t = S.ph.type, d = S.ph.d;
-    if (t === "wer") { if (!this.P(a)) return; S.acts[id] = a; }
-    else if (t === "lx_write") S.acts[id] = clean(a);
+    if (t === "lx_write") S.acts[id] = clean(a);
     else if (t === "satz_write") { if (!Array.isArray(a)) return; S.acts[id] = [0, 1, 2, 3].map((i) => clean(a[i], 45)); }
     else if (t === "lx_vote") { if (!d.opts[a] || S.opts[a].by === id) return; S.acts[id] = a; }
     else if (t === "satz_vote") { if (!d.s[a]) return; S.acts[id] = a; }
@@ -213,13 +209,7 @@ const H = {
   },
   advance() {
     const t = S.ph.type, d = S.ph.d, A = S.acts || {};
-    if (t === "wer") {
-      const n = {}; Object.values(A).forEach((x) => n[x] = (n[x] || 0) + 1);
-      const max = Math.max(0, ...Object.values(n)), top = Object.keys(n).filter((x) => n[x] === max);
-      Object.entries(A).forEach(([id, x]) => { if (max > 1 && top.includes(x)) this.give(id, 200); });
-      Object.entries(n).forEach(([id, c]) => { if (S.stat[id]) S.stat[id].wer += c; });
-      this.phase("wer_r", { q: d.q, n, top, strafe: top.length === 1 ? this.draw("strafe", I.strafe, 1)[0] : null });
-    } else if (t === "lx_write") {
+    if (t === "lx_write") {
       const truth = S.steps[S.i].w[1];
       let o = Object.entries(A).filter(([, x]) => x).map(([by, x]) => ({ by, x }));
       shuffle(I.luegen).forEach((x) => { if (o.length < 3) o.push({ by: null, x }); });
@@ -258,7 +248,6 @@ const H = {
     const best = (k, t, x) => { const p = S.players.filter((q) => !taken.has(q.id) && S.stat[q.id][k] > 1).sort((a, b) => S.stat[b.id][k] - S.stat[a.id][k])[0]; if (p) { taken.add(p.id); aw[p.id] = [t, x(S.stat[p.id][k])]; } };
     best("luege", "Goldener Pinocchio", (n) => `${n}-mal die eigene Familie eiskalt angelogen`);
     best("naiv", "Kaufvertrag fürs Riesenrad", (n) => `${n}-mal auf puren Unsinn reingefallen`);
-    best("wer", "Familienlegende des Jahres", (n) => `${n} Stimmen bei „Wer von uns …?“. Es waren keine Komplimente`);
     best("raten", "Adlerauge am Bande", (n) => `${n}-mal erkannt, was das sein sollte`);
     best("satz", "Blech-Literaturpreis", (n) => `Mitschuld an Sätzen mit ${n} Stimmen`);
     S.players.forEach((p, i) => { if (!aw[p.id]) aw[p.id] = rest.pop() || I.award[0]; });
@@ -390,9 +379,6 @@ function screen() {
   switch (t) {
     case "lobby": return lobby();
     case "intro": { const g = SPIELE[d.g]; return `<div class="mid"><h1 class="huge">${g.n}</h1><p class="lead">${g.t}</p><p class="pts">${g.p}</p>${knaller()}${nextBtn("Los geht’s")}</div>`; }
-    case "wer": return `<h1>${h(d.q)}</h1><div class="grid">${V.players.map((p) => `<button class="pick" data-a="act" data-v="${h(p.id)}"><i>${EMO[p.em]}</i>${h(p.name)}</button>`).join("")}</div>`;
-    case "wer_r": { const max = Math.max(1, ...Object.values(d.n)), L = V.players.filter((p) => d.n[p.id]).sort((a, b) => d.n[b.id] - d.n[a.id]);
-      return `<h2 class="q">${h(d.q)}</h2><h1>${!L.length ? "Niemand hat abgestimmt. Feiglinge." : d.top.length === 1 ? `${EMO[P(d.top[0]).em]} ${nm(d.top[0])}!` : `Unentschieden: ${d.top.map(nm).join(" und ")}`}</h1><ul class="bars">${L.map((p) => `<li><span>${h(p.name)}</span><div style="width:${d.n[p.id] / max * 100}%">${d.n[p.id]}</div></li>`).join("")}</ul>${d.strafe ? `<div class="label pink"><b>Die Strafe für ${nm(d.top[0])}</b><p>${h(d.strafe)}</p></div>` : ""}${nextBtn()}`; }
     case "lx_write": return `<h2 class="q">Was ist das?</h2><h1 class="huge">${h(d.w)}</h1><label for="tx">Deine erfundene Erklärung</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="z. B. ein Tanz, den man nur mit Gummistiefeln aufführt"></textarea><button class="go" data-a="lie">Lüge abgeben</button>`;
     case "lx_vote": return `<h2 class="q">Was ist wirklich</h2><h1>${h(d.w)}?</h1><div class="list">${d.opts.map((o, i) => `<button class="label" data-a="act" data-n="${i}" ${d.own[id] === i ? "disabled" : ""}>${h(o)}${d.own[id] === i ? "<small>Deine eigene Lüge</small>" : ""}</button>`).join("")}</div>`;
     case "lx_r": return `<h2 class="q">Die Wahrheit über</h2><h1>${h(d.w)}</h1><div class="list">${d.res.map((r) => `<div class="label ${r.by === "wahr" ? "gold" : ""}"><b>${r.by === "wahr" ? "Das stimmt wirklich" : r.by ? `Gelogen von ${nm(r.by)}` : "Gelogen von Horst Knaller"}</b><p>${h(r.x)}</p>${r.v.length ? `<div class="chips">${r.v.map((x) => chip(P(x))).join("")}</div>` : `<small>Darauf fiel niemand rein.</small>`}</div>`.replace("Darauf fiel niemand rein.", r.by === "wahr" ? "Das wusste niemand. Bravo." : "Darauf fiel niemand rein.")).join("")}</div>${nextBtn()}`;
@@ -419,7 +405,7 @@ function lobby() {
   return `${pass ? `<h1>Wer spielt mit?</h1><form id="pf" class="row"><input id="pn" maxlength="14" autocomplete="off" placeholder="Name" aria-label="Name" data-focus><button class="go">Dazu</button></form>` :
     H_ ? `<h2 class="q">Zum Mitspielen scannen oder Code eintippen</h2><div class="ticket"><div class="qr">${qr}</div><div class="cd">${V.code}</div></div><button class="soft" data-a="share">Link verschicken</button>` : `<div class="mid"><h1>Du bist drin!</h1><p class="sub">Gleich geht’s los. Lass die Seite offen.</p></div>`}
   <h2>Mit dabei</h2><ul id="lp"></ul>${knaller()}
-  ${H_ ? `<button id="startb" class="go" data-a="start">Show starten</button><details><summary>Show einstellen</summary><p class="lb">Spiele</p><div class="togs">${tg("g:wer", "Wer von uns …?")}${tg("g:lexikon", "Lügen-Lexikon")}${tg("g:satz", "Satz-Unfall")}${pass ? "" : tg("g:kritzel", "Kritzel-Katastrophe")}</div><p class="lb">Länge</p><div class="togs">${tg("len:kurz", "Kurz")}${tg("len:normal", "Normal")}${tg("len:lang", "Lang")}</div>${pass ? "" : `<p class="lb">Tempo</p><div class="togs">${tg("slow:true", "Gemütlich")}${tg("slow:false", "Flott")}</div>`}<p class="lb">Moderator</p><div class="togs">${tg("voice:1", "Horst laut sprechen lassen")}</div><label for="own">Eigene Fragen für „Wer von uns …?“, eine pro Zeile</label><textarea id="own" rows="4" placeholder="Wer hat im Sommerurlaub das Auto im falschen Parkhaus gesucht?">${h((S.own || []).join("\n"))}</textarea></details>` : ""}`;
+  ${H_ ? `<button id="startb" class="go" data-a="start">Show starten</button><details><summary>Show einstellen</summary><p class="lb">Spiele</p><div class="togs">${tg("g:lexikon", "Lügen-Lexikon")}${tg("g:satz", "Satz-Unfall")}${pass ? "" : tg("g:kritzel", "Kritzel-Katastrophe")}</div><p class="lb">Länge</p><div class="togs">${tg("len:kurz", "Kurz")}${tg("len:normal", "Normal")}${tg("len:lang", "Lang")}</div>${pass ? "" : `<p class="lb">Tempo</p><div class="togs">${tg("slow:true", "Gemütlich")}${tg("slow:false", "Flott")}</div>`}<p class="lb">Moderator</p><div class="togs">${tg("voice:1", "Horst laut sprechen lassen")}</div></details>` : ""}`;
 }
 
 // ---------------------------------------------------------------- Startseite
@@ -470,8 +456,8 @@ const A = {
   pass() { H.create("pass"); wake(); },
   resume() { const s = store.get("host"); if (s) { H.resume(s); wake(); } },
   em(b) { me.em = +b.dataset.v; store.set("me", me); document.querySelectorAll(".emos button").forEach((x, i) => x.setAttribute("aria-pressed", i === me.em)); },
-  start() { const o = $("#own"); if (o) S.own = o.value.split("\n").map((x) => clean(x, 140)).filter(Boolean); if (S.players.length >= 3 && S.games.length) H.start(); },
-  set(b) { const [a, x] = b.dataset.set.split(":"); if (a === "g") { const all = ["wer", "lexikon", "satz", "kritzel"], s = new Set(S.games); s.has(x) ? s.delete(x) : s.add(x); S.games = all.filter((g) => s.has(g)); } if (a === "len") S.len = x; if (a === "slow") S.slow = x === "true"; if (a === "voice") { S.voice = !S.voice; if (S.voice) speak(S.say); } H.sync(); },
+  start() { if (S.players.length >= 3 && S.games.length) H.start(); },
+  set(b) { const [a, x] = b.dataset.set.split(":"); if (a === "g") { const all = ["lexikon", "satz", "kritzel"], s = new Set(S.games); s.has(x) ? s.delete(x) : s.add(x); S.games = all.filter((g) => s.has(g)); } if (a === "len") S.len = x; if (a === "slow") S.slow = x === "true"; if (a === "voice") { S.voice = !S.voice; if (S.voice) speak(S.say); } H.sync(); },
   kick(b) { const id = b.dataset.v; (S.ban ||= []).push(id); send({ t: "kick", id }); H.bye(id); },
   async share() { const d = { title: "Die Silvester-Show", text: `Spiel mit! Code ${V.code}`, url: link() }; try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(link()); toast("Link kopiert"); } } catch {} },
   next() { if (!V || S.ph.k !== V.k || Date.now() - (A.lt || 0) < 400) return; A.lt = Date.now(); H.advance(); },
@@ -491,7 +477,7 @@ const A = {
 };
 function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; setTimeout(() => e.hidden = true, 1800); }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b && !b.disabled && A[b.dataset.a]) A[b.dataset.a](b); });
-document.addEventListener("input", (e) => { if (e.target.id === "tx") draft.x = clean(e.target.value); if (e.target.classList.contains("sz")) draft.s = [...document.querySelectorAll(".sz")].map((x) => clean(x.value, 45)); if (e.target.id === "own" && S) { S.own = e.target.value.split("\n").map((x) => clean(x, 140)).filter(Boolean); store.set("host", S); } });
+document.addEventListener("input", (e) => { if (e.target.id === "tx") draft.x = clean(e.target.value); if (e.target.classList.contains("sz")) draft.s = [...document.querySelectorAll(".sz")].map((x) => clean(x.value, 45)); });
 document.addEventListener("submit", (e) => {
   e.preventDefault(); const f = e.target.id;
   if (f === "jf") { const c = $("#cd").value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(c)) return $("#cd").focus(); if (name()) { join(c); wake(); } }
