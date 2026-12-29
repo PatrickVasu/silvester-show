@@ -77,7 +77,7 @@ function netState() {
 }
 
 // ---------------------------------------------------------------- Raten: nahezu der Wortlaut
-// Egal sind Groß- und Kleinschreibung, Satzzeichen, Artikel, „im“ statt „in“ und kleine Tippfehler. Fehlende Wörter zählen als falsch.
+// Egal sind Groß- und Kleinschreibung, Satzzeichen, Artikel, „im“ statt „in“. Ergebnis: 2 = richtig, 1 = nur ein Tippfehler, 0 = falsch.
 const KURZ = { im: "in", am: "an", beim: "bei", vom: "von", zum: "zu", zur: "zu", durchs: "durch", ins: "in", ans: "an" };
 const glatt = (s) => s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w && !/^(der|die|das|den|dem|des|ein|eine|einen|einem|einer)$/.test(w)).map((w) => KURZ[w] || w);
 function abstand(a, b) {
@@ -87,8 +87,9 @@ function abstand(a, b) {
 }
 const trifft = (tipp, wort) => {
   const a = glatt(tipp), b = glatt(wort);
-  if (a.length !== b.length) return abstand(a.join(""), b.join("")) <= 1; // nur anders getrennt, z. B. „Wunder Kerze“
-  return b.every((w, i) => abstand(a[i], w) <= (w.length < 4 ? 0 : w.length < 7 ? 1 : 2));
+  if (a.join("") === b.join("")) return 2; // auch anders getrennt, z. B. „Wunder Kerze“
+  if (a.length !== b.length) return abstand(a.join(""), b.join("")) <= 1 ? 1 : 0;
+  return +b.every((w, i) => abstand(a[i], w) <= (w.length < 4 ? 0 : w.length < 7 ? 1 : 2));
 };
 
 // ---------------------------------------------------------------- Gastgeber
@@ -225,11 +226,12 @@ const H = {
     const d = S.ph.d; if (!txt || id === d.who) return;
     const it = KR.find((x) => x[0] === S.word), low = txt.toLowerCase();
     const hits = it[1].filter((g) => g.split("|").some((w) => low.includes(w))).length;
-    if (trifft(txt, S.word)) {
+    const treffer = trifft(txt, S.word);
+    if (treffer === 2) {
       const pts = Math.max(150, 500 - d.right.length * 100);
       d.right.push(id); this.give(id, pts); this.give(d.who, 150); S.stat[id].raten++; S.done.push(id);
       d.feed.push({ id, ok: 1 });
-    } else d.feed.push({ id, x: txt, near: hits === it[1].length ? 2 : hits > 0 ? 1 : 0 });
+    } else d.feed.push({ id, x: txt, near: treffer === 1 ? 3 : hits === it[1].length ? 2 : hits > 0 ? 1 : 0 });
     d.feed = d.feed.slice(-14); this.sync(); this.check();
   },
   check() {
@@ -383,7 +385,7 @@ function live() {
   const w = $("#wait");
   if (w) { const o = V.active.filter((x) => !V.done.includes(x) && P(x).id); w.innerHTML = o.length ? `Wir warten noch auf ${o.map((x) => chip(P(x), P(x).on ? "" : "off")).join(" ")}` : "Alle fertig!"; }
   const f = $("#feed");
-  if (f && V.d.feed) f.innerHTML = V.d.feed.slice().reverse().map((g) => g.ok ? `<li class="ok">${nm(g.id)} hat es erraten!</li>` : g.near === 2 ? (g.id === me.id ? `<li><b>${h(g.x)}</b> <em>Ganz nah! Jetzt noch der genaue Wortlaut.</em></li>` : `<li><b>${nm(g.id)}</b> <em>ist ganz nah dran!</em></li>`) : `<li><b>${nm(g.id)}:</b> ${h(g.x)}${g.near ? ' <em>fast!</em>' : ""}</li>`).join("");
+  if (f && V.d.feed) f.innerHTML = V.d.feed.slice().reverse().map((g) => g.ok ? `<li class="ok">${nm(g.id)} hat es erraten!</li>` : g.near === 3 ? (g.id === me.id ? `<li><b>${h(g.x)}</b> <em>Nur ein Tippfehler! Schnell ausbessern.</em></li>` : `<li><b>${nm(g.id)}</b> <em>hat es fast, da ist nur ein Tippfehler drin!</em></li>`) : g.near === 2 ? (g.id === me.id ? `<li><b>${h(g.x)}</b> <em>Ganz nah! Jetzt noch der genaue Wortlaut.</em></li>` : `<li><b>${nm(g.id)}</b> <em>ist ganz nah dran!</em></li>`) : `<li><b>${nm(g.id)}:</b> ${h(g.x)}${g.near ? ' <em>fast!</em>' : ""}</li>`).join("");
   const l = $("#lp");
   if (l) l.innerHTML = V.players.map((p) => `<li>${chip(p, p.on ? "" : "off")}${isHost() && p.id !== me.id ? `<button class="x" data-a="kick" data-v="${h(p.id)}" aria-label="${h(p.name)} entfernen">×</button>` : ""}</li>`).join("") || "<li>Noch niemand da.</li>";
   const s = $("#startb"); if (s) { const n = V.players.length; s.disabled = n < 3 || !V.games.length; s.textContent = n < 3 ? `Noch ${3 - n} ${3 - n === 1 ? "Person" : "Personen"} nötig` : "Show starten"; }
@@ -514,7 +516,7 @@ document.addEventListener("submit", (e) => {
   e.preventDefault(); const f = e.target.id;
   if (f === "jf") { const c = $("#cd").value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(c)) return $("#cd").focus(); if (name()) { join(c); wake(); } }
   if (f === "pf") { const v = clean($("#pn").value, 14); if (v) { H.add(uid(), v, S.players.length % EMO.length); H.sync(); $("#pn").value = ""; $("#pn").focus(); } }
-  if (f === "gf") { const v = clean($("#gi").value, 40); $("#gi").value = ""; $("#gi").focus(); if (v) { if (role === "host") H.act(me.id, V.k, v); else send({ t: "act", id: me.id, k: V.k, a: v }); } }
+  if (f === "gf") { const v = clean($("#gi").value, 40); if (trifft(v, V.d.word) !== 1) $("#gi").value = ""; /* bei Tippfehlern zum Ausbessern stehen lassen */ $("#gi").focus(); if (v) { if (role === "host") H.act(me.id, V.k, v); else send({ t: "act", id: me.id, k: V.k, a: v }); } }
 });
 
 // ---------------------------------------------------------------- Takt
