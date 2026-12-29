@@ -4,6 +4,7 @@
 const SB_URL = "https://gpmfxmdxvmlbkgtntlsz.supabase.co";
 const SB_KEY = "sb_publishable_8XwYrPFvDjLIwTUHkE_V-g_IvXRatvB"; // öffentlich gedacht, das Projekt enthält keine Daten
 const I = window.INHALT;
+const KR = Object.values(I.kritzel).flat();
 const EMO = ["🦄","🐙","🦩","🐸","🦖","🐷","🦊","🐧","🦥","🐔","🦞","🐻"];
 const MAXP = 12;
 const $ = (s) => document.querySelector(s);
@@ -76,7 +77,7 @@ function netState() {
 }
 
 // ---------------------------------------------------------------- Gastgeber
-const DAUER = { lx_write: 100, lx_vote: 50, satz_write: 130, satz_vote: 50, kr_pick: 20, kr_draw: 90 };
+const DAUER = { lx_write: 100, lx_vote: 50, satz_write: 130, satz_vote: 50, kr_pick: 45, kr_draw: 90 };
 const SPIELE = {
   lexikon: { n: "Lügen-Lexikon", t: "Ein seltsames Wort erscheint, das es wirklich gibt. Erfindet eine Erklärung, die echt klingt. Danach sucht ihr die wahre.", p: "500 Punkte für die Wahrheit, 300 für jeden, der auf dich reinfällt." },
   satz: { n: "Satz-Unfall", t: "Jeder schreibt vier Satzteile. Ich würfle alles durcheinander, und ihr wählt den schlimmsten Unfall.", p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
@@ -174,9 +175,23 @@ const H = {
       const here = S.players.filter((p) => this.on(p));
       const p = shuffle(here.filter((x) => !S.krDone.includes(x.id)))[0] || pick(here);
       S.krDone.push(p.id);
-      this.phase("kr_pick", { who: p.id, opts: this.draw("kritzel", I.kritzel, 3, (x) => x[0]).map((x) => x[0]) }, [p.id]);
+      S.offered = [];
+      this.phase("kr_pick", { who: p.id, opts: this.words() }, [p.id]);
     }
     if (S.voice && ["intro", "score", "finale"].includes(s.s)) speak(S.say);
+  },
+  // Aus jeder Gruppe ein Begriff; schon gemalte und gerade abgelehnte kommen nicht wieder
+  words() {
+    const used = S.used.gemalt ||= [];
+    const out = Object.entries(I.kritzel).map(([g, l]) => {
+      const names = l.map((x) => x[0]);
+      let free = names.filter((x) => !used.includes(x) && !S.offered.includes(x));
+      if (!free.length) { S.offered = S.offered.filter((x) => !names.includes(x)); free = names.filter((x) => !used.includes(x)); }
+      if (!free.length) { S.used.gemalt = used.filter((x) => !names.includes(x)); free = names; }
+      return { g, w: pick(free) };
+    });
+    S.offered.push(...out.map((o) => o.w));
+    return out;
   },
   act(id, k, a) {
     if (!S || k !== S.ph.k || S.paused) return;
@@ -186,14 +201,14 @@ const H = {
     else if (t === "satz_write") { if (!Array.isArray(a)) return; S.acts[id] = [0, 1, 2, 3].map((i) => clean(a[i], 45)); }
     else if (t === "lx_vote") { if (!d.opts[a] || S.opts[a].by === id) return; S.acts[id] = a; }
     else if (t === "satz_vote") { if (!d.s[a]) return; S.acts[id] = a; }
-    else if (t === "kr_pick") { if (!d.opts.includes(a)) return; S.acts[id] = a; }
+    else if (t === "kr_pick") { if (a === "*neu*") { d.opts = this.words(); this.sync(); return; } if (!d.opts.some((o) => o.w === a)) return; S.acts[id] = a; }
     else if (t === "kr_draw") return this.guess(id, clean(a, 40));
     else return;
     S.done.push(id); this.sync(); this.check();
   },
   guess(id, txt) {
     const d = S.ph.d; if (!txt || id === d.who) return;
-    const it = I.kritzel.find((x) => x[0] === S.word), low = txt.toLowerCase();
+    const it = KR.find((x) => x[0] === S.word), low = txt.toLowerCase();
     const hits = it[1].filter((g) => g.split("|").some((w) => low.includes(w))).length;
     if (hits === it[1].length) {
       const pts = Math.max(150, 500 - d.right.length * 100);
@@ -238,7 +253,7 @@ const H = {
       res.sort((a, b) => b.v - a.v);
       this.phase("satz_r", { res });
     } else if (t === "kr_pick") {
-      S.word = A[d.who] || d.opts[0];
+      S.word = A[d.who] || pick(d.opts).w; (S.used.gemalt ||= []).push(S.word); store.set("used", S.used);
       this.phase("kr_draw", { who: d.who, word: S.word, right: [], feed: [] }, S.players.map((p) => p.id).filter((x) => x !== d.who));
     } else if (t === "kr_draw") this.phase("kr_r", { who: d.who, word: S.word, right: d.right });
     else if (S.steps) this.next();
@@ -332,6 +347,7 @@ function key() {
   const id = self(), done = V.done.includes(id), p = pend && pend.k === V.k;
   if (role === "pass" && DAUER[V.type]) return [V.k, passOk, passMe, V.done.length].join();
   if (V.type === "lobby") return "lobby";
+  if (V.type === "kr_pick") return [V.k, done, p, V.d.opts[0].w].join();
   return [V.k, done, p, V.active.includes(id)].join();
 }
 function paint() {
@@ -385,7 +401,7 @@ function screen() {
     case "satz_write": return `<h1>Schreib vier Satzteile</h1><p class="sub">Sie landen in verschiedenen Sätzen.</p>${I.satzFelder.map((f, i) => `<label for="s${i}">${f.f}</label><input id="s${i}" class="sz" maxlength="45" autocomplete="off" placeholder="${f.b}" ${i ? "" : "data-focus"}>`).join("")}<button class="go" data-a="satz">Abgeben</button>`;
     case "satz_vote": return `<h1>Welcher Satz ist der schlimmste Unfall?</h1><div class="list">${d.s.map((s, i) => `<button class="label satz" data-a="act" data-n="${i}">${h(s.join(" "))}.</button>`).join("")}</div>`;
     case "satz_r": return `<h1>Der Totalschaden</h1><div class="list">${d.res.map((r, i) => `<div class="label ${!i && r.v ? "gold" : ""} satz">${h(r.s.join(" "))}.<div class="chips"><small>${r.v} ${r.v === 1 ? "Stimme" : "Stimmen"}, schuld: ${[...new Set(r.by)].map((x) => x ? nm(x) : "Horst").join(", ")}</small></div></div>`).join("")}</div>${nextBtn()}`;
-    case "kr_pick": return d.who === me.id ? (done ? `<div class="mid"><h1>Gleich geht’s los</h1></div>` : `<h1>Du malst! Was darf es sein?</h1><div class="list">${d.opts.map((o) => `<button class="label" data-a="act" data-v="${h(o)}">${h(o)}</button>`).join("")}</div>`) : `<div class="mid"><div class="big">${EMO[P(d.who).em]}</div><h1>${nm(d.who)} malt gleich</h1><p class="sub">Senkt eure Erwartungen.</p></div>`;
+    case "kr_pick": return d.who === me.id ? (done ? `<div class="mid"><h1>Gleich geht’s los</h1></div>` : `<h1>Du malst! Such dir etwas aus.</h1><div class="list">${d.opts.map((o) => `<button class="label" data-a="act" data-v="${h(o.w)}"><small>${h(o.g)}</small><b>${h(o.w)}</b></button>`).join("")}</div><button class="soft" data-a="neu">Andere Begriffe zeigen</button>`) : `<div class="mid"><div class="big">${EMO[P(d.who).em]}</div><h1>${nm(d.who)} malt gleich</h1><p class="sub">Senkt eure Erwartungen.</p></div>`;
     case "kr_draw": { const D = d.who === me.id, cv = `<canvas id="cv" width="800" height="800" class="${D ? "dr" : ""}" aria-label="Zeichenfläche"></canvas>`;
       if (D) return `<h2 class="q">Male:</h2><h1>${h(d.word)}</h1>${cv}<div class="tools">${["#10261E", "#D62246", "#1C7ED6", "#2B9348", "#F2A900", "#8B5E3C", "#ffffff"].map((c) => `<button class="col" data-a="col" data-v="${c}" aria-pressed="${c === Ink.color}" style="background:${c}" aria-label="${{ "#10261E": "Schwarz", "#D62246": "Rot", "#1C7ED6": "Blau", "#2B9348": "Grün", "#F2A900": "Gelb", "#8B5E3C": "Braun", "#ffffff": "Radierer" }[c]}">${c === "#ffffff" ? "🧽" : ""}</button>`).join("")}</div><div class="two"><button class="soft" data-a="undo">Rückgängig</button><button class="soft" data-a="clr">Alles weg</button></div><ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`;
       return `<h2 class="q">${nm(d.who)} malt. Was soll das sein?</h2>${cv}${V.done.includes(id) ? `<h1>Erraten! Pssst.</h1>` : !V.active.includes(id) ? "" : `<form id="gf" class="row"><input id="gi" data-focus maxlength="40" autocomplete="off" enterkeyhint="send" placeholder="Dein Tipp" aria-label="Dein Tipp"><button class="go">Raten</button></form>`}<ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`; }
@@ -463,6 +479,7 @@ const A = {
   next() { if (!V || S.ph.k !== V.k || Date.now() - (A.lt || 0) < 400) return; A.lt = Date.now(); H.advance(); },
   skip() { H.advance(); },
   act(b) { act(b.dataset.n != null ? +b.dataset.n : b.dataset.v); },
+  neu() { if (role === "host") H.act(me.id, V.k, "*neu*"); else send({ t: "act", id: me.id, k: V.k, a: "*neu*" }); },
   lie() { const x = clean($("#tx").value); if (!x) return $("#tx").focus(); act(x); },
   satz() { const v = [...document.querySelectorAll(".sz")], e = v.find((x) => !x.value.trim()); if (e) return e.focus(); act(v.map((x) => clean(x.value, 45))); },
   passok() { passOk = true; paint(); },
