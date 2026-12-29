@@ -1,0 +1,91 @@
+@font-face{font-family:Bagel;src:url(fonts/bagel-fat-one-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Atkinson;src:url(fonts/atkinson-hyperlegible-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Atkinson;font-weight:700;src:url(fonts/atkinson-hyperlegible-latin-700-normal.woff2) format("woff2");font-display:swap}
+/* Sektflasche: grünes Glas, weiße Etiketten, Goldfolie, rosa Luftschlange */
+:root{--glas:#0F5A46;--tief:#0A4335;--hell:#1B7059;--gold:#FFC93C;--rosa:#FF9DC0;--papier:#fff;--tinte:#10261E}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{background:var(--glas);color:#fff;font:400 19px/1.45 Atkinson,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{min-height:100dvh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+main{width:100%;max-width:560px;margin:0 auto;padding:20px 18px 28px;flex:1;display:flex;flex-direction:column;gap:16px}
+h1,h2,.huge,.cd,#cdn,.go{font-family:Bagel,system-ui,sans-serif;font-weight:400}
+h1{font-size:1.75rem;line-height:1.12;text-wrap:balance;overflow-wrap:break-word}
+h1.huge{font-size:clamp(2.3rem,12vw,3.4rem);line-height:1;color:var(--gold)}
+h2{font-size:1.2rem}
+h2.q{font:700 1.05rem/1.3 Atkinson,sans-serif;color:#CFE9DF;margin-bottom:-8px}
+.lead{font-size:1.15rem}.sub,.hint{color:#CFE9DF}.pts{color:var(--gold);font-weight:700}
+.mid{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px}
+.big{font-size:5rem;line-height:1}
+label,.lb{font-weight:700;margin-bottom:-8px}
+input,textarea{width:100%;font:inherit;font-size:1.1rem;color:var(--tinte);background:#fff;border:0;border-radius:6px;padding:14px;resize:none}
+input::placeholder,textarea::placeholder{color:#64766F}
+input.bad{outline:4px solid var(--rosa)}
+input.code{font-family:Bagel;font-size:1.6rem;letter-spacing:.12em;text-transform:uppercase;padding:8px 14px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:4px solid var(--rosa);outline-offset:3px}
+.go{background:var(--gold);color:var(--tinte);font-size:1.3rem;padding:14px 24px;border-radius:999px;min-height:58px;box-shadow:0 5px 0 #B98500}
+.go:active{transform:translateY(4px);box-shadow:0 1px 0 #B98500}
+.go:disabled{background:#7FA598;box-shadow:none;cursor:default}
+.soft{background:var(--tief);border-radius:999px;padding:12px 18px;min-height:52px;font-weight:700}
+.row{display:flex;gap:10px}.row input{min-width:0;flex:1}.row .go{font-size:1.1rem;padding:10px 18px}
+form{display:grid;gap:16px}form.row{display:flex}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hero{background:var(--tief);margin:-20px -18px 0;padding:44px 18px 26px;clip-path:polygon(0 0,100% 0,100% calc(100% - 18px),0 100%)}
+.hero h1{font-size:clamp(2.7rem,14.5vw,4.8rem);line-height:.95;color:var(--gold);margin-bottom:14px}
+.emos{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.emos button{font-size:1.7rem;padding:6px;border-radius:8px}
+.emos [aria-pressed=true]{background:var(--rosa)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pick{background:#fff;color:var(--tinte);border-radius:6px;padding:14px 8px;font-weight:700;font-size:1.1rem;overflow-wrap:anywhere}
+.pick i{display:block;font:normal 2.2rem/1.2 sans-serif}
+.pick:active,button.label:active{background:var(--rosa)}
+.list{display:grid;gap:12px}
+/* Etikett mit eingezogenen Ecken */
+.label{display:block;width:100%;text-align:left;background:#fff;color:var(--tinte);padding:16px 18px;font-size:1.1rem;border-radius:0;-webkit-mask:radial-gradient(circle 9px at 0 0,#0000 98%,#000) 0 0/51% 51% no-repeat,radial-gradient(circle 9px at 100% 0,#0000 98%,#000) 100% 0/51% 51% no-repeat,radial-gradient(circle 9px at 0 100%,#0000 98%,#000) 0 100%/51% 51% no-repeat,radial-gradient(circle 9px at 100% 100%,#0000 98%,#000) 100% 100%/51% 51% no-repeat;mask:radial-gradient(circle 9px at 0 0,#0000 98%,#000) 0 0/51% 51% no-repeat,radial-gradient(circle 9px at 100% 0,#0000 98%,#000) 100% 0/51% 51% no-repeat,radial-gradient(circle 9px at 0 100%,#0000 98%,#000) 0 100%/51% 51% no-repeat,radial-gradient(circle 9px at 100% 100%,#0000 98%,#000) 100% 100%/51% 51% no-repeat}
+button.label:focus-visible{outline:none;background:var(--rosa)}
+.label:disabled{background:#A9C6BC;cursor:default}
+.label small{display:block;font-size:.85rem;margin-top:4px}
+.label.gold{background:var(--gold)}.label.pink{background:var(--rosa)}
+.label.satz{font-size:1.2rem;line-height:1.3}
+.label .pro{margin-top:8px;padding-top:8px;border-top:2px dashed #B9CBC4}
+.chips{margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--tief);color:#fff;border-radius:999px;padding:3px 12px 3px 8px;font-size:.95rem;margin:2px 0}
+.chip i,#who i,.rank i{font-style:normal}.chip.off{opacity:.45}
+.wait{line-height:2}
+#lp{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px}#lp li{display:flex;align-items:center}#lp .chip{font-size:1.1rem;padding:6px 14px 6px 10px}
+.x{font-size:1.4rem;width:40px;height:44px}
+.ticket{background:#fff;color:var(--tinte);display:grid;grid-template-columns:1fr 1fr;align-items:center;border-radius:6px;padding:10px}
+.qr svg{display:block;width:100%;height:auto}.cd{font-size:clamp(2rem,11vw,3.2rem);text-align:center;letter-spacing:.04em}
+.knaller{display:grid;grid-template-columns:58px 1fr;gap:12px;align-items:center}
+.knaller figcaption{background:var(--tief);padding:12px 14px;border-radius:4px 16px 16px 16px}
+.togs{display:flex;flex-wrap:wrap;gap:8px}
+.tog{border:2px solid #7FB5A3;border-radius:999px;padding:8px 14px;min-height:46px}
+.tog[aria-pressed=true]{background:#fff;color:var(--tinte);border-color:#fff;font-weight:700}
+summary{font-weight:700;padding:12px 0;cursor:pointer}details[open]{display:grid;gap:14px}details[open]>*{margin-top:14px}details[open]>summary{margin:0}
+.bars{list-style:none;padding:0;display:grid;gap:8px}.bars li{display:grid;grid-template-columns:38% 1fr;gap:10px;align-items:center}.bars div{background:var(--rosa);color:var(--tinte);font-weight:700;padding:4px 10px;min-width:34px}
+.rank{list-style:none;padding:0;display:grid;gap:10px}.rank li{display:grid;grid-template-columns:34px 1fr auto;column-gap:8px;align-items:center;font-size:1.15rem}.rank li:first-child{color:var(--gold)}
+.rank div{grid-column:2/4;grid-row:2;height:8px;background:var(--tief)}.rank s{display:block;height:100%;background:currentColor}
+.rank b{grid-column:3;grid-row:1}
+canvas{width:100%;max-width:min(100%,58dvh);aspect-ratio:1;background:#fff;border-radius:6px;margin:0 auto;display:block}canvas.dr{touch-action:none;cursor:crosshair}
+.tools{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}.col{aspect-ratio:1;min-width:0;padding:0;border-radius:50%;border:3px solid #7FB5A3;font-size:1.2rem}.col[aria-pressed=true]{border-color:var(--gold);outline:3px solid var(--gold)}
+#feed{list-style:none;padding:0;display:grid;gap:4px}#feed .ok{color:var(--gold);font-weight:700}#feed em{color:var(--rosa);font-weight:700;font-style:normal}
+#bar{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;background:var(--tief);padding:calc(6px + env(safe-area-inset-top)) 16px 6px;font-size:1rem}
+#who b{color:var(--gold);margin-left:4px}#code{margin-left:auto}#menu{width:44px;height:44px;font-size:1.3rem}
+#mid{text-align:center;color:#CFE9DF;font-size:.95rem;padding:0 16px 16px}
+#net{background:var(--rosa);color:var(--tinte);padding:10px 16px;text-align:center;font-weight:700}
+/* Wunderkerze als Zeitanzeige */
+#fuse{display:flex;align-items:center;gap:14px;padding:18px 18px 0;max-width:560px;width:100%;margin:0 auto}
+.wire{flex:1;height:4px;background:#2E4A41;position:relative;border-radius:2px}
+#burn{--p:1;position:absolute;inset:-3px 0;background:#B9AFA0;border-radius:5px;width:calc(var(--p)*100%)}
+#burn b{position:absolute;right:-17px;top:-12px;width:34px;height:34px;background:repeating-conic-gradient(var(--gold) 0 7deg,#0000 7deg 24deg);-webkit-mask:radial-gradient(circle,#000 25%,#0000 70%);mask:radial-gradient(circle,#000 25%,#0000 70%);animation:sp .5s steps(5) infinite}
+#burn b::after{content:"";position:absolute;inset:12px;border-radius:50%;background:#fff}
+#sec{font-family:Bagel;font-size:1.3rem;min-width:2.1em;text-align:right}.hot #sec{color:var(--rosa)}
+@keyframes sp{to{transform:rotate(77deg)}}
+#over{position:fixed;inset:0;z-index:10;background:var(--tief);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;text-align:center;padding:24px;overflow:hidden}
+#over.ny{background:#C81E5B}#over .huge{font-size:clamp(3rem,16vw,5rem)}#cdn{font-size:min(50vw,16rem);line-height:1;color:var(--gold)}
+.konf i{position:absolute;top:-20px;width:10px;height:18px;animation:fall linear infinite}@keyframes fall{to{transform:translateY(110vh) rotate(700deg)}}
+#over>:not(.konf){position:relative}
+dialog{border:0;background:var(--glas);color:#fff;border-radius:8px;padding:22px;width:min(92vw,420px);margin:auto}dialog[open]{display:grid;gap:12px}dialog::backdrop{background:#062A21CC}
+#toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#fff;color:var(--tinte);padding:10px 20px;border-radius:999px;z-index:20;font-weight:700}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+#who,#code{white-space:nowrap}#who{overflow:hidden;text-overflow:ellipsis;min-width:0}

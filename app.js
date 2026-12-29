@@ -1,0 +1,520 @@
+(() => {
+"use strict";
+// ---------------------------------------------------------------- Grundlagen
+const SB_URL = "https://gpmfxmdxvmlbkgtntlsz.supabase.co";
+const SB_KEY = "sb_publishable_8XwYrPFvDjLIwTUHkE_V-g_IvXRatvB"; // öffentlich gedacht, das Projekt enthält keine Daten
+const I = window.INHALT;
+const EMO = ["🦄","🐙","🦩","🐸","🦖","🐷","🦊","🐧","🦥","🐔","🦞","🐻"];
+const MAXP = 12;
+const $ = (s) => document.querySelector(s);
+const app = $("#app"), bar = $("#bar"), over = $("#over"), net = $("#net");
+const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const rnd = (n) => Math.floor(Math.random() * n);
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = (a) => a[rnd(a.length)];
+const uid = () => Math.random().toString(36).slice(2, 10);
+const clean = (s, n = 90) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem("silvester." + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem("silvester." + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem("silvester." + k); } catch {} }
+};
+let me = store.get("me") || { id: uid(), name: "", em: rnd(EMO.length) };
+store.set("me", me);
+
+let role = null;      // "host" | "gast" | "pass"
+let S = null;         // vollständiger Spielstand, nur beim Gastgeber
+let V = null;         // öffentliche Ansicht, auf allen Geräten
+let code = null;
+let endAt = 0;        // lokale Endzeit der laufenden Phase
+let lastHeard = 0;
+let passMe = null, passOk = false;
+
+// ---------------------------------------------------------------- Verbindung
+let sb = null, ch = null, chOk = false, reT = null, chGen = 0;
+function connect() {
+  if (role === "pass" || !code) return;
+  clearTimeout(reT);
+  const gen = ++chGen;
+  if (!sb) sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 10 } } });
+  if (ch) { const old = ch; ch = null; try { sb.removeChannel(old); } catch {} }
+  chOk = false;
+  const c = sb.channel("show-" + code, { config: { broadcast: { self: false } } });
+  ch = c;
+  c.on("broadcast", { event: "m" }, ({ payload }) => { if (gen === chGen && payload && typeof payload === "object") onMsg(payload); });
+  c.subscribe((st) => {
+    if (gen !== chGen) return;
+    if (st === "SUBSCRIBED") { chOk = true; if (role === "host") pushState(); else hello(); }
+    else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") { chOk = false; clearTimeout(reT); reT = setTimeout(connect, 2000); }
+    netState();
+  });
+}
+function send(m) { if (ch && chOk) { try { const r = ch.send({ type: "broadcast", event: "m", payload: m }); if (r && r.catch) r.catch(() => {}); } catch {} } }
+function hello() { send({ t: "hi", id: me.id, name: me.name, em: me.em }); }
+function leaveChannel() { chGen++; clearTimeout(reT); if (ch) { try { sb.removeChannel(ch); } catch {} } ch = null; chOk = false; }
+
+function onMsg(m) {
+  if (role === "host") {
+    if (m.t === "hi") H.hi(m);
+    else if (m.t === "act") H.act(m.id, m.k, m.a);
+    else if (m.t === "bye") H.bye(m.id);
+  } else if (role === "gast") {
+    if (m.t === "state" && m.v) { lastHeard = Date.now(); setView(m.v); }
+    else if (m.t === "kick" && m.id === me.id) toHome("Der Gastgeber hat dich aus der Runde genommen.");
+    else if (m.t === "end") { toHome("Der Gastgeber hat die Runde beendet."); }
+  }
+  if (m.t === "ink") Ink.receive(m);
+}
+function netState() {
+  let msg = "";
+  if (role === "host" && !chOk) msg = "Keine Verbindung. Ich versuche es weiter …";
+  if (role === "gast") {
+    if (!chOk) msg = "Keine Verbindung. Ich versuche es weiter …";
+    else if (V && Date.now() - lastHeard > 13000) msg = "Das Gastgeber-Handy antwortet nicht. Ist der Bildschirm noch an?";
+  }
+  net.textContent = msg; net.hidden = !msg;
+}
+
+// ---------------------------------------------------------------- Gastgeber
+const DAUER = { wer: 40, lx_write: 100, lx_vote: 50, satz_write: 130, satz_vote: 50, kr_pick: 20, kr_draw: 90 };
+const SPIELE = {
+  wer: { n: "Wer von uns …?", t: "Ihr seht eine Frage und tippt geheim auf die Person, zu der sie passt. Ja, auch auf euch selbst.", p: "200 Punkte, wenn du mit der Mehrheit stimmst." },
+  lexikon: { n: "Lügen-Lexikon", t: "Ein seltsames Wort erscheint, das es wirklich gibt. Erfindet eine Erklärung, die echt klingt. Danach sucht ihr die wahre.", p: "500 Punkte für die Wahrheit, 300 für jeden, der auf dich reinfällt." },
+  satz: { n: "Satz-Unfall", t: "Jeder schreibt vier Satzteile. Ich würfle alles durcheinander, und ihr wählt den schlimmsten Unfall.", p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
+  kritzel: { n: "Kritzel-Katastrophe", t: "Eine Person malt etwas Absurdes, alle anderen tippen, was es sein soll. Buchstaben malen gilt nicht.", p: "Je schneller geraten, desto mehr Punkte. Auch fürs Malen gibt es welche." }
+};
+const line = (k) => { const ps = S.players; return pick(I.knaller[k]).replace("{n}", ps.length ? pick(ps).name : "Horst"); };
+
+const H = {
+  create(mode) {
+    const A = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    code = mode === "pass" ? "----" : Array.from({ length: 4 }, () => A[rnd(A.length)]).join("");
+    role = mode === "pass" ? "pass" : "host";
+    S = { mode, code, players: [], ph: { k: uid(), type: "lobby", d: {} }, done: [], active: [], end: null, left: null, paused: false,
+      games: mode === "pass" ? ["wer", "lexikon", "satz"] : ["wer", "lexikon", "satz", "kritzel"], len: "normal", slow: true, own: [], used: store.get("used") || {}, stat: {}, at: Date.now() };
+    if (mode !== "pass") this.add(me.id, me.name, me.em);
+    S.say = line("lobby");
+    connect(); this.sync();
+  },
+  resume(s) { S = s; code = s.code; role = s.mode === "pass" ? "pass" : "host"; if (S.end) { S.left = Math.max(5000, S.end - Date.now()); S.end = null; S.paused = true; } S.players.forEach((p) => p.seen = Date.now()); connect(); this.sync(); },
+  add(id, name, em) {
+    if (S.players.length >= MAXP) return null;
+    name = clean(name, 14) || "Namenlos";
+    let n = name, i = 2;
+    while (S.players.some((p) => p.name.toLowerCase() === n.toLowerCase())) n = name + " " + i++;
+    const p = { id: String(id).slice(0, 20), name: n, em: Number.isInteger(em) && EMO[em] ? em : rnd(EMO.length), score: 0, seen: Date.now() };
+    S.players.push(p);
+    S.stat[p.id] = { luege: 0, naiv: 0, wer: 0, raten: 0, satz: 0 };
+    return p;
+  },
+  on(p) { return S.mode === "pass" || p.id === me.id || Date.now() - p.seen < 20000; },
+  hi(m) {
+    if (!m.id) return;
+    if ((S.ban || []).includes(m.id)) return send({ t: "kick", id: m.id });
+    let p = S.players.find((x) => x.id === m.id), neu = false;
+    if (!p) { p = this.add(m.id, m.name, m.em); neu = true; } else { neu = !this.on(p); p.seen = Date.now(); }
+    if (neu || m.need) this.sync();
+  },
+  bye(id) { if (id === me.id) return; S.players = S.players.filter((p) => p.id !== id); S.active = S.active.filter((x) => x !== id); this.sync(); this.check(); },
+  P(id) { return S.players.find((p) => p.id === id); },
+  give(id, n) { const p = this.P(id); if (p) { p.score += n; (S.gain ||= {})[id] = (S.gain[id] || 0) + n; } },
+  phase(type, d, active) {
+    const base = type;
+    S.ph = { k: uid(), type, d };
+    S.done = []; S.active = active || S.players.map((p) => p.id);
+    const sec = DAUER[base];
+    S.end = sec && S.mode !== "pass" ? Date.now() + sec * 1000 * (S.slow && base !== "kr_pick" ? 1.5 : 1) : null;
+    S.left = null; S.acts = {}; passOk = false; passMe = null;
+    this.sync();
+  },
+  view() {
+    const left = S.paused ? S.left : S.end ? Math.max(0, S.end - Date.now()) : null;
+    return { code: S.code, mode: S.mode, k: S.ph.k, type: S.ph.type, d: S.ph.d, left, paused: S.paused, done: S.done, active: S.active, say: S.say, gain: S.gain || {}, games: S.games, len: S.len, slow: S.slow,
+      step: S.steps ? [S.i, S.steps.length] : null, players: S.players.map((p) => ({ id: p.id, name: p.name, em: p.em, score: p.score, on: this.on(p) })) };
+  },
+  sync() {
+    S.at = Date.now();
+    store.set("host", S);
+    setView(this.view());
+    clearTimeout(this.t); this.t = setTimeout(pushState, 60);
+  },
+  // ---- Ablauf
+  draw(kind, list, n, key = (x) => x) {
+    const used = S.used[kind] ||= [];
+    let free = list.filter((x) => !used.includes(key(x)));
+    if (free.length < n) { S.used[kind] = []; free = list; }
+    const out = shuffle(free).slice(0, n);
+    S.used[kind].push(...out.map(key)); store.set("used", S.used);
+    return out;
+  },
+  start() {
+    const L = { kurz: [3, 2, 1, 3], normal: [5, 3, 2, 5], lang: [8, 5, 3, 8] }[S.len];
+    const st = [];
+    for (const g of S.games) {
+      st.push({ s: "intro", g });
+      if (g === "wer") { const own = shuffle(S.own).slice(0, L[0]); shuffle([...own, ...this.draw("wer", I.wer, L[0] - own.length)]).forEach((q) => st.push({ s: "wer", q })); }
+      if (g === "lexikon") this.draw("lexikon", I.lexikon, L[1], (x) => x[0]).forEach((w) => st.push({ s: "lexikon", w }));
+      if (g === "satz") for (let i = 0; i < L[2]; i++) st.push({ s: "satz" });
+      if (g === "kritzel") for (let i = 0; i < Math.min(L[3], S.players.length); i++) st.push({ s: "kritzel", i });
+      st.push({ s: "score" });
+    }
+    st.pop(); st.push({ s: "finale" });
+    S.steps = st; S.i = -1; S.krDone = [];
+    S.players.forEach((p) => { p.score = 0; S.stat[p.id] = { luege: 0, naiv: 0, wer: 0, raten: 0, satz: 0 }; });
+    this.next();
+  },
+  next() {
+    S.i++; S.gain = {}; S.paused = false;
+    const s = S.steps[S.i];
+    if (!s) return;
+    if (s.s === "intro") { S.say = line(s.g); this.phase("intro", { g: s.g }); }
+    else if (s.s === "score") { S.say = line("score"); this.phase("score", {}); }
+    else if (s.s === "finale") this.finale();
+    else if (s.s === "wer") this.phase("wer", { q: s.q });
+    else if (s.s === "lexikon") this.phase("lx_write", { w: s.w[0] });
+    else if (s.s === "satz") this.phase("satz_write", {});
+    else if (s.s === "kritzel") {
+      const here = S.players.filter((p) => this.on(p));
+      const p = shuffle(here.filter((x) => !S.krDone.includes(x.id)))[0] || pick(here);
+      S.krDone.push(p.id);
+      this.phase("kr_pick", { who: p.id, opts: this.draw("kritzel", I.kritzel, 3, (x) => x[0]).map((x) => x[0]) }, [p.id]);
+    }
+    if (S.voice && ["intro", "score", "finale"].includes(s.s)) speak(S.say);
+  },
+  act(id, k, a) {
+    if (!S || k !== S.ph.k || S.paused) return;
+    if (!S.active.includes(id) || S.done.includes(id)) return;
+    const t = S.ph.type, d = S.ph.d;
+    if (t === "wer") { if (!this.P(a)) return; S.acts[id] = a; }
+    else if (t === "lx_write") S.acts[id] = clean(a);
+    else if (t === "satz_write") { if (!Array.isArray(a)) return; S.acts[id] = [0, 1, 2, 3].map((i) => clean(a[i], 45)); }
+    else if (t === "lx_vote") { if (!d.opts[a] || S.opts[a].by === id) return; S.acts[id] = a; }
+    else if (t === "satz_vote") { if (!d.s[a]) return; S.acts[id] = a; }
+    else if (t === "kr_pick") { if (!d.opts.includes(a)) return; S.acts[id] = a; }
+    else if (t === "kr_draw") return this.guess(id, clean(a, 40));
+    else return;
+    S.done.push(id); this.sync(); this.check();
+  },
+  guess(id, txt) {
+    const d = S.ph.d; if (!txt || id === d.who) return;
+    const it = I.kritzel.find((x) => x[0] === S.word), low = txt.toLowerCase();
+    const hits = it[1].filter((g) => g.split("|").some((w) => low.includes(w))).length;
+    if (hits === it[1].length) {
+      const pts = Math.max(150, 500 - d.right.length * 100);
+      d.right.push(id); this.give(id, pts); this.give(d.who, 150); S.stat[id].raten++; S.done.push(id);
+      d.feed.push({ id, ok: 1 });
+    } else d.feed.push({ id, x: txt, near: hits > 0 ? 1 : 0 });
+    d.feed = d.feed.slice(-14); this.sync(); this.check();
+  },
+  check() {
+    if (!S || S.paused || !DAUER[S.ph.type]) return;
+    const open = S.active.filter((id) => { const p = this.P(id); return p && this.on(p) && !S.done.includes(id); });
+    if (!open.length) { clearTimeout(this.c); const k = S.ph.k; this.c = setTimeout(() => { if (S && S.ph.k === k) this.advance(); }, 500); }
+  },
+  advance() {
+    const t = S.ph.type, d = S.ph.d, A = S.acts || {};
+    if (t === "wer") {
+      const n = {}; Object.values(A).forEach((x) => n[x] = (n[x] || 0) + 1);
+      const max = Math.max(0, ...Object.values(n)), top = Object.keys(n).filter((x) => n[x] === max);
+      Object.entries(A).forEach(([id, x]) => { if (max > 1 && top.includes(x)) this.give(id, 200); });
+      Object.entries(n).forEach(([id, c]) => { if (S.stat[id]) S.stat[id].wer += c; });
+      this.phase("wer_r", { q: d.q, n, top, strafe: top.length === 1 ? this.draw("strafe", I.strafe, 1)[0] : null });
+    } else if (t === "lx_write") {
+      const truth = S.steps[S.i].w[1];
+      let o = Object.entries(A).filter(([, x]) => x).map(([by, x]) => ({ by, x }));
+      shuffle(I.luegen).forEach((x) => { if (o.length < 3) o.push({ by: null, x }); });
+      o = shuffle([...o, { by: "wahr", x: truth }]);
+      S.opts = o; const own = {}; o.forEach((q, i) => { if (q.by && q.by !== "wahr") own[q.by] = i; });
+      this.phase("lx_vote", { w: d.w, opts: o.map((q) => q.x), own });
+    } else if (t === "lx_vote") {
+      const res = S.opts.map((q) => ({ x: q.x, by: q.by, v: [] }));
+      Object.entries(A).forEach(([id, i]) => { res[i].v.push(id); if (res[i].by === "wahr") this.give(id, 500); else { S.stat[id] && S.stat[id].naiv++; if (res[i].by) { this.give(res[i].by, 300); S.stat[res[i].by] && S.stat[res[i].by].luege++; } } });
+      res.sort((a, b) => (a.by === "wahr") - (b.by === "wahr") || a.v.length - b.v.length);
+      this.phase("lx_r", { w: d.w, res });
+    } else if (t === "satz_write") {
+      const ids = shuffle(Object.keys(A)), n = Math.min(6, Math.max(3, ids.length));
+      const cols = [0, 1, 2, 3].map((f) => {
+        const c = ids.map((id) => ({ by: id, x: A[id][f] })).filter((q) => q.x), r = shuffle(I.satzReserve[f]);
+        const sh = c.length ? f % c.length : 0, rot = c.slice(sh).concat(c.slice(0, sh));
+        while (rot.length < n) rot.push({ by: null, x: r[rot.length % r.length] });
+        return rot;
+      });
+      S.satz = Array.from({ length: n }, (_, i) => cols.map((c) => c[i]));
+      this.phase("satz_vote", { s: S.satz.map((s) => s.map((q) => q.x)) });
+    } else if (t === "satz_vote") {
+      const res = S.satz.map((s) => ({ s: s.map((q) => q.x), by: s.map((q) => q.by), v: 0 }));
+      Object.values(A).forEach((i) => res[i].v++);
+      res.forEach((r) => new Set(r.by.filter(Boolean)).forEach((id) => { this.give(id, r.v * 100); if (S.stat[id]) S.stat[id].satz += r.v; }));
+      res.sort((a, b) => b.v - a.v);
+      this.phase("satz_r", { res });
+    } else if (t === "kr_pick") {
+      S.word = A[d.who] || d.opts[0];
+      this.phase("kr_draw", { who: d.who, word: S.word, right: [], feed: [] }, S.players.map((p) => p.id).filter((x) => x !== d.who));
+    } else if (t === "kr_draw") this.phase("kr_r", { who: d.who, word: S.word, right: d.right });
+    else if (S.steps) this.next();
+  },
+  finale() {
+    const rest = shuffle(I.award), pro = this.draw("prophezeiung", I.prophezeiung, Math.min(S.players.length, I.prophezeiung.length)), aw = {}, taken = new Set();
+    const best = (k, t, x) => { const p = S.players.filter((q) => !taken.has(q.id) && S.stat[q.id][k] > 1).sort((a, b) => S.stat[b.id][k] - S.stat[a.id][k])[0]; if (p) { taken.add(p.id); aw[p.id] = [t, x(S.stat[p.id][k])]; } };
+    best("luege", "Goldener Pinocchio", (n) => `${n}-mal die eigene Familie eiskalt angelogen`);
+    best("naiv", "Kaufvertrag fürs Riesenrad", (n) => `${n}-mal auf puren Unsinn reingefallen`);
+    best("wer", "Familienlegende des Jahres", (n) => `${n} Stimmen bei „Wer von uns …?“. Es waren keine Komplimente`);
+    best("raten", "Adlerauge am Bande", (n) => `${n}-mal erkannt, was das sein sollte`);
+    best("satz", "Blech-Literaturpreis", (n) => `Mitschuld an Sätzen mit ${n} Stimmen`);
+    S.players.forEach((p, i) => { if (!aw[p.id]) aw[p.id] = rest.pop() || I.award[0]; });
+    S.say = line("finale");
+    const d = {}; S.players.forEach((p, i) => d[p.id] = { a: aw[p.id], p: pro[i % pro.length] });
+    this.phase("finale", { a: d });
+  },
+  pause(on) {
+    if (on === S.paused) return;
+    if (on) { S.left = S.end ? Math.max(3000, S.end - Date.now()) : null; S.end = null; S.paused = true; }
+    else { S.paused = false; if (S.left) S.end = Date.now() + S.left; S.left = null; S.players.forEach((p) => p.id === me.id && (p.seen = Date.now())); }
+    this.sync(); if (!on) this.check();
+  },
+  tick() {
+    if (!S.paused && S.end && Date.now() > S.end + 1800) { this.advance(); return; }
+    const on = S.players.map((p) => this.on(p) ? 1 : 0).join("");
+    if (on !== this.last) { this.last = on; this.sync(); this.check(); }
+  },
+  finish() { send({ t: "end" }); store.del("host"); setTimeout(() => toHome(), 150); }
+};
+function pushState() { if (role === "host" && S) send({ t: "state", v: H.view() }); }
+function speak(t) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "de-DE"; u.rate = 1.02; u.pitch = 0.8; speechSynthesis.speak(u); } catch {} }
+
+// ---------------------------------------------------------------- Aktionen der Spieler
+let pend = null, draft = {}, pendT = 0;
+const self = () => role === "pass" ? passMe : me.id;
+function act(a) {
+  if (!V) return;
+  if (role !== "gast") { const id = self(); draft = {}; if (role === "pass") { passOk = false; passMe = null; } H.act(id, V.k, a); return; }
+  pend = { k: V.k, a }; pendT = Date.now(); send({ t: "act", id: me.id, k: V.k, a }); paint();
+}
+function autoSend() {
+  if (!V || V.done.includes(me.id) || !V.active.includes(me.id) || (pend && pend.k === V.k)) return;
+  if (V.type === "lx_write" && draft.x) act(draft.x);
+  if (V.type === "satz_write" && draft.s && draft.s.some(Boolean)) act(draft.s);
+}
+
+// ---------------------------------------------------------------- Malen
+const Ink = {
+  k: null, st: [], cur: null, color: "#10261E", w: 9, t: 0,
+  reset(k) { if (this.k !== k) { this.k = k; this.st = []; this.cur = null; } },
+  receive(m) {
+    if (!V || !Array.isArray(m.s) || (m.k !== V.k)) return;
+    this.reset(m.k);
+    if (m.all) this.st = m.s; else { const s = m.s[0]; if (!s) return; const i = this.st.findIndex((x) => x.i === s.i); if (i < 0) this.st.push(s); else this.st[i] = s; }
+    this.paint();
+  },
+  paint() {
+    const c = $("#cv"); if (!c) return; const x = c.getContext("2d"), f = c.width / 1000;
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.lineCap = x.lineJoin = "round";
+    for (const s of this.st) { if (!s || !Array.isArray(s.p)) continue; x.strokeStyle = /^#[0-9a-f]{6}$/i.test(s.c) ? s.c : "#000000"; x.lineWidth = (Number(s.w) || 9) * f; x.beginPath(); x.moveTo(s.p[0] * f, s.p[1] * f); if (s.p.length < 4) x.lineTo(s.p[0] * f + .1, s.p[1] * f); for (let i = 2; i < s.p.length; i += 2) x.lineTo(s.p[i] * f, s.p[i + 1] * f); x.stroke(); }
+  },
+  all() { if (this.k) send({ t: "ink", k: this.k, all: 1, s: this.st }); },
+  bind(c) {
+    const pos = (e) => { const r = c.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1000), Math.round((e.clientY - r.top) / r.height * 1000)]; };
+    c.onpointerdown = (e) => { e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch {} this.cur = { i: uid(), c: this.color, w: this.w, p: pos(e) }; this.st.push(this.cur); this.paint(); };
+    c.onpointermove = (e) => { if (!this.cur) return; const p = pos(e), q = this.cur.p, n = q.length; if (Math.hypot(p[0] - q[n - 2], p[1] - q[n - 1]) < 7 || n > 1600) return; q.push(...p); this.paint(); if (Date.now() - this.t > 260) { this.t = Date.now(); send({ t: "ink", k: this.k, s: [this.cur] }); } };
+    c.onpointerup = c.onpointercancel = () => { if (this.cur) { send({ t: "ink", k: this.k, s: [this.cur] }); this.cur = null; } };
+  }
+};
+
+// ---------------------------------------------------------------- Ansicht
+let shown = "";
+function setView(v) {
+  const neu = !V || V.k !== v.k;
+  V = v;
+  if (neu) { if (v.type !== "kr_r") Ink.reset(v.k); pend = null; draft = {}; }
+  if (v.type === "kr_draw") Ink.reset(v.k);
+  if (pend && v.done.includes(me.id)) pend = null;
+  endAt = v.left != null ? Date.now() + v.left : 0;
+  if (role === "gast" && !v.players.some((p) => p.id === me.id)) hello();
+  paint();
+}
+const P = (id) => V.players.find((p) => p.id === id) || { name: "Jemand", em: 0, id: "" };
+const nm = (id) => h(P(id).name);
+const chip = (p, x = "") => `<span class="chip ${x}"><i>${EMO[p.em] || "🦄"}</i>${h(p.name)}</span>`;
+const isHost = () => role === "host" || role === "pass";
+const knaller = () => `<figure class="knaller"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="#FFD9B0"/><path d="M9 30C8 10 26 4 34 7c14-3 24 9 21 23-5-3-8-9-9-13-9 6-24 4-30 1-2 4-4 9-7 12Z" fill="#5A2A12"/><circle cx="24" cy="33" r="3" fill="#10261E"/><circle cx="41" cy="33" r="3" fill="#10261E"/><path d="M18 43c5-5 11-4 14-1 3-3 9-4 14 1-5 4-11 3-14 0-3 3-9 4-14 0Z" fill="#5A2A12"/><path d="m32 57-11-6v13l11-5 11 5V51Z" fill="#E8347A"/></svg><figcaption>${h(V.say)}</figcaption></figure>`;
+const nextBtn = (t = "Weiter") => isHost() ? `<button class="go" data-a="next">${t}</button>` : `<p class="hint">Weiter geht es, wenn der Gastgeber tippt.</p>`;
+
+function key() {
+  const id = self(), done = V.done.includes(id), p = pend && pend.k === V.k;
+  if (role === "pass" && DAUER[V.type]) return [V.k, passOk, passMe, V.done.length].join();
+  if (V.type === "lobby") return "lobby";
+  return [V.k, done, p, V.active.includes(id)].join();
+}
+function paint() {
+  document.body.classList.toggle("ingame", !!V);
+  if (!V) return;
+  if (role === "pass" && DAUER[V.type] && !passMe) passMe = V.active.find((x) => !V.done.includes(x)) || null;
+  const k = key();
+  if (k !== shown) {
+    const samePhase = shown.split(",")[0] === k.split(",")[0];
+    shown = k; app.innerHTML = screen(); app.dataset.type = V.type; if (!samePhase) window.scrollTo(0, 0);
+    const c = $("#cv"); if (c) { Ink.paint(); if (V.type === "kr_draw" && V.d.who === me.id) Ink.bind(c); }
+    const f = app.querySelector("[data-focus]"); if (f && matchMedia("(pointer:fine)").matches) f.focus();
+  }
+  live(); chrome(); overlay();
+}
+// Teile, die sich ändern, ohne dass Eingaben verloren gehen
+function live() {
+  const w = $("#wait");
+  if (w) { const o = V.active.filter((x) => !V.done.includes(x) && P(x).id); w.innerHTML = o.length ? `Wir warten noch auf ${o.map((x) => chip(P(x), P(x).on ? "" : "off")).join(" ")}` : "Alle fertig!"; }
+  const f = $("#feed");
+  if (f && V.d.feed) f.innerHTML = V.d.feed.slice().reverse().map((g) => g.ok ? `<li class="ok">${nm(g.id)} hat es erraten!</li>` : `<li><b>${nm(g.id)}:</b> ${h(g.x)}${g.near ? ' <em>fast!</em>' : ""}</li>`).join("");
+  const l = $("#lp");
+  if (l) l.innerHTML = V.players.map((p) => `<li>${chip(p, p.on ? "" : "off")}${isHost() && p.id !== me.id ? `<button class="x" data-a="kick" data-v="${h(p.id)}" aria-label="${h(p.name)} entfernen">×</button>` : ""}</li>`).join("") || "<li>Noch niemand da.</li>";
+  const s = $("#startb"); if (s) { const n = V.players.length; s.disabled = n < 3 || !V.games.length; s.textContent = n < 3 ? `Noch ${3 - n} ${3 - n === 1 ? "Person" : "Personen"} nötig` : "Show starten"; }
+  document.querySelectorAll("[data-set]").forEach((b) => { const [a, x] = b.dataset.set.split(":"); b.setAttribute("aria-pressed", a === "g" ? V.games.includes(x) : a === "len" ? V.len === x : a === "slow" ? String(V.slow) === x : !!(S && S.voice)); });
+}
+function chrome() {
+  const m = P(me.id), show = V.type !== "lobby";
+  $("#who").innerHTML = role === "pass" ? "Ein-Handy-Modus" : m.id ? `<i>${EMO[m.em]}</i> ${h(m.name)} <b>${m.score}</b>` : "";
+  $("#code").textContent = role === "pass" ? "" : "Code " + V.code;
+  $("#menu").hidden = false;
+  bar.hidden = false; $("#fuse").hidden = !(show && V.left != null);
+}
+function screen() {
+  const t = V.type, d = V.d, id = self(), done = V.done.includes(id) || (pend && pend.k === V.k);
+  if (role === "pass" && DAUER[t]) {
+    if (!passMe) return `<div class="mid"><h1>Alle fertig!</h1></div>`;
+    if (!passOk) return `<div class="mid"><div class="big">${EMO[P(passMe).em]}</div><h1>Gib das Handy an ${nm(passMe)}</h1><p class="sub">Alle anderen gucken bitte kurz weg.</p><button class="go" data-a="passok">Ich bin ${nm(passMe)}</button></div>`;
+  }
+  const wait = (x) => `<div class="mid"><h1>${x}</h1><p id="wait" class="wait"></p>${isHost() && role !== "pass" ? `<button class="soft" data-a="skip">Nicht länger warten</button>` : ""}</div>`;
+  if (DAUER[t] && t !== "kr_draw" && t !== "kr_pick") {
+    if (!V.active.includes(id)) return wait("Du steigst gleich ein");
+    if (done) return wait(pick(["Ist notiert.", "Eingetütet!", "Kein Zurück mehr.", "Horst ist entsetzt."]));
+  }
+  switch (t) {
+    case "lobby": return lobby();
+    case "intro": { const g = SPIELE[d.g]; return `<div class="mid"><h1 class="huge">${g.n}</h1><p class="lead">${g.t}</p><p class="pts">${g.p}</p>${knaller()}${nextBtn("Los geht’s")}</div>`; }
+    case "wer": return `<h1>${h(d.q)}</h1><div class="grid">${V.players.map((p) => `<button class="pick" data-a="act" data-v="${h(p.id)}"><i>${EMO[p.em]}</i>${h(p.name)}</button>`).join("")}</div>`;
+    case "wer_r": { const max = Math.max(1, ...Object.values(d.n)), L = V.players.filter((p) => d.n[p.id]).sort((a, b) => d.n[b.id] - d.n[a.id]);
+      return `<h2 class="q">${h(d.q)}</h2><h1>${!L.length ? "Niemand hat abgestimmt. Feiglinge." : d.top.length === 1 ? `${EMO[P(d.top[0]).em]} ${nm(d.top[0])}!` : `Unentschieden: ${d.top.map(nm).join(" und ")}`}</h1><ul class="bars">${L.map((p) => `<li><span>${h(p.name)}</span><div style="width:${d.n[p.id] / max * 100}%">${d.n[p.id]}</div></li>`).join("")}</ul>${d.strafe ? `<div class="label pink"><b>Die Strafe für ${nm(d.top[0])}</b><p>${h(d.strafe)}</p></div>` : ""}${nextBtn()}`; }
+    case "lx_write": return `<h2 class="q">Was ist das?</h2><h1 class="huge">${h(d.w)}</h1><label for="tx">Deine erfundene Erklärung</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="z. B. ein Tanz, den man nur mit Gummistiefeln aufführt"></textarea><button class="go" data-a="lie">Lüge abgeben</button>`;
+    case "lx_vote": return `<h2 class="q">Was ist wirklich</h2><h1>${h(d.w)}?</h1><div class="list">${d.opts.map((o, i) => `<button class="label" data-a="act" data-n="${i}" ${d.own[id] === i ? "disabled" : ""}>${h(o)}${d.own[id] === i ? "<small>Deine eigene Lüge</small>" : ""}</button>`).join("")}</div>`;
+    case "lx_r": return `<h2 class="q">Die Wahrheit über</h2><h1>${h(d.w)}</h1><div class="list">${d.res.map((r) => `<div class="label ${r.by === "wahr" ? "gold" : ""}"><b>${r.by === "wahr" ? "Das stimmt wirklich" : r.by ? `Gelogen von ${nm(r.by)}` : "Gelogen von Horst Knaller"}</b><p>${h(r.x)}</p>${r.v.length ? `<div class="chips">${r.v.map((x) => chip(P(x))).join("")}</div>` : `<small>Darauf fiel niemand rein.</small>`}</div>`.replace("Darauf fiel niemand rein.", r.by === "wahr" ? "Das wusste niemand. Bravo." : "Darauf fiel niemand rein.")).join("")}</div>${nextBtn()}`;
+    case "satz_write": return `<h1>Schreib vier Satzteile</h1><p class="sub">Sie landen in verschiedenen Sätzen.</p>${I.satzFelder.map((f, i) => `<label for="s${i}">${f.f}</label><input id="s${i}" class="sz" maxlength="45" autocomplete="off" placeholder="${f.b}" ${i ? "" : "data-focus"}>`).join("")}<button class="go" data-a="satz">Abgeben</button>`;
+    case "satz_vote": return `<h1>Welcher Satz ist der schlimmste Unfall?</h1><div class="list">${d.s.map((s, i) => `<button class="label satz" data-a="act" data-n="${i}">${h(s.join(" "))}.</button>`).join("")}</div>`;
+    case "satz_r": return `<h1>Der Totalschaden</h1><div class="list">${d.res.map((r, i) => `<div class="label ${!i && r.v ? "gold" : ""} satz">${h(r.s.join(" "))}.<div class="chips"><small>${r.v} ${r.v === 1 ? "Stimme" : "Stimmen"}, schuld: ${[...new Set(r.by)].map((x) => x ? nm(x) : "Horst").join(", ")}</small></div></div>`).join("")}</div>${nextBtn()}`;
+    case "kr_pick": return d.who === me.id ? (done ? `<div class="mid"><h1>Gleich geht’s los</h1></div>` : `<h1>Du malst! Was darf es sein?</h1><div class="list">${d.opts.map((o) => `<button class="label" data-a="act" data-v="${h(o)}">${h(o)}</button>`).join("")}</div>`) : `<div class="mid"><div class="big">${EMO[P(d.who).em]}</div><h1>${nm(d.who)} malt gleich</h1><p class="sub">Senkt eure Erwartungen.</p></div>`;
+    case "kr_draw": { const D = d.who === me.id, cv = `<canvas id="cv" width="800" height="800" class="${D ? "dr" : ""}" aria-label="Zeichenfläche"></canvas>`;
+      if (D) return `<h2 class="q">Male:</h2><h1>${h(d.word)}</h1>${cv}<div class="tools">${["#10261E", "#D62246", "#1C7ED6", "#2B9348", "#F2A900", "#8B5E3C", "#ffffff"].map((c) => `<button class="col" data-a="col" data-v="${c}" aria-pressed="${c === Ink.color}" style="background:${c}" aria-label="${{ "#10261E": "Schwarz", "#D62246": "Rot", "#1C7ED6": "Blau", "#2B9348": "Grün", "#F2A900": "Gelb", "#8B5E3C": "Braun", "#ffffff": "Radierer" }[c]}">${c === "#ffffff" ? "🧽" : ""}</button>`).join("")}</div><div class="two"><button class="soft" data-a="undo">Rückgängig</button><button class="soft" data-a="clr">Alles weg</button></div><ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`;
+      return `<h2 class="q">${nm(d.who)} malt. Was soll das sein?</h2>${cv}${V.done.includes(id) ? `<h1>Erraten! Pssst.</h1>` : !V.active.includes(id) ? "" : `<form id="gf" class="row"><input id="gi" data-focus maxlength="40" autocomplete="off" enterkeyhint="send" placeholder="Dein Tipp" aria-label="Dein Tipp"><button class="go">Raten</button></form>`}<ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`; }
+    case "kr_r": return `<h2 class="q">Das war doch ganz klar:</h2><h1>${h(d.word)}</h1><canvas id="cv" width="800" height="800" aria-label="Zeichnung"></canvas><p class="lead">${d.right.length ? `Erkannt von ${d.right.map(nm).join(", ")}.` : `Niemand hat es erkannt. ${nm(d.who)} bleibt bitte bei Buchstaben.`}</p>${nextBtn()}`;
+    case "score": return `<h1 class="huge">Zwischenstand</h1>${rank()}${knaller()}${nextBtn("Nächstes Spiel")}`;
+    case "finale": { const R = V.players.slice().sort((a, b) => b.score - a.score), A = (p) => d.a[p.id]; 
+      return `<h2 class="q">Die Show gewinnt</h2><h1 class="huge">${R[0] ? EMO[R[0].em] + " " + h(R[0].name) : ""}!</h1>${rank()}<h1>Preise und Aussichten für 2027</h1><div class="list">${R.filter(A).map((p) => `<div class="label"><b>${EMO[p.em]} ${h(p.name)}: ${h(A(p).a[0])}</b><p>${h(A(p).a[1])}.</p><p class="pro">${h(A(p).p)}</p></div>`).join("")}</div>${knaller()}${isHost() ? `<button class="go" data-a="again">Noch eine Show</button>` : ""}`; }
+  }
+  return "";
+}
+const rank = () => { const R = V.players.slice().sort((a, b) => b.score - a.score), m = Math.max(1, R[0] ? R[0].score : 1); return `<ol class="rank">${R.map((p) => `<li><i>${EMO[p.em]}</i><span>${h(p.name)}</span><div><s style="width:${p.score / m * 100}%"></s></div><b>${p.score}</b></li>`).join("")}</ol>`; };
+const link = () => location.origin + location.pathname + "#" + V.code;
+function lobby() {
+  const H_ = isHost(), pass = role === "pass"; let qr = "";
+  if (H_ && !pass) { const q = qrcode(0, "M"); q.addData(link()); q.make(); qr = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
+  const tg = (a, l) => `<button class="tog" data-a="set" data-set="${a}" aria-pressed="false">${l}</button>`;
+  return `${pass ? `<h1>Wer spielt mit?</h1><form id="pf" class="row"><input id="pn" maxlength="14" autocomplete="off" placeholder="Name" aria-label="Name" data-focus><button class="go">Dazu</button></form>` :
+    H_ ? `<h2 class="q">Zum Mitspielen scannen oder Code eintippen</h2><div class="ticket"><div class="qr">${qr}</div><div class="cd">${V.code}</div></div><button class="soft" data-a="share">Link verschicken</button>` : `<div class="mid"><h1>Du bist drin!</h1><p class="sub">Gleich geht’s los. Lass die Seite offen.</p></div>`}
+  <h2>Mit dabei</h2><ul id="lp"></ul>${knaller()}
+  ${H_ ? `<button id="startb" class="go" data-a="start">Show starten</button><details><summary>Show einstellen</summary><p class="lb">Spiele</p><div class="togs">${tg("g:wer", "Wer von uns …?")}${tg("g:lexikon", "Lügen-Lexikon")}${tg("g:satz", "Satz-Unfall")}${pass ? "" : tg("g:kritzel", "Kritzel-Katastrophe")}</div><p class="lb">Länge</p><div class="togs">${tg("len:kurz", "Kurz")}${tg("len:normal", "Normal")}${tg("len:lang", "Lang")}</div>${pass ? "" : `<p class="lb">Tempo</p><div class="togs">${tg("slow:true", "Gemütlich")}${tg("slow:false", "Flott")}</div>`}<p class="lb">Moderator</p><div class="togs">${tg("voice:1", "Horst laut sprechen lassen")}</div><label for="own">Eigene Fragen für „Wer von uns …?“, eine pro Zeile</label><textarea id="own" rows="4" placeholder="Wer hat im Sommerurlaub das Auto im falschen Parkhaus gesucht?">${h((S.own || []).join("\n"))}</textarea></details>` : ""}`;
+}
+
+// ---------------------------------------------------------------- Startseite
+function home(msg = "") {
+  const hash = (location.hash.slice(1).match(/^[A-Za-z]{4}$/) || [""])[0].toUpperCase(), old = store.get("host"), res = old && old.mode && Date.now() - old.at < 12 * 3600e3;
+  shown = ""; bar.hidden = true; $("#fuse").hidden = true; over.hidden = true; net.hidden = true; $("#menu").hidden = true; app.dataset.type = "home";
+  app.innerHTML = `<header class="hero"><h1>Die Silvester-Show</h1><p>Lügen, lästern, kritzeln: das Familienspiel für die letzten Stunden des Jahres.</p></header>${msg ? `<p class="label pink" role="alert">${h(msg)}</p>` : ""}
+  ${res && !hash ? `<button class="go" data-a="resume">Laufende Runde fortsetzen</button>` : ""}
+  <label for="nm">Dein Name</label><input id="nm" maxlength="14" autocomplete="off" value="${h(me.name)}" placeholder="z. B. Tante Inge">
+  <p class="lb">Dein Tier</p><div class="emos">${EMO.map((e, i) => `<button data-a="em" data-v="${i}" aria-pressed="${i === me.em}">${e}</button>`).join("")}</div>
+  <form id="jf"><label for="cd">Code der Runde</label><div class="row"><input id="cd" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${hash}" placeholder="ABCD"><button class="go">Mitspielen</button></div></form>
+  ${hash ? "" : `<div class="two"><button class="soft" data-a="host">Neue Runde eröffnen</button><button class="soft" data-a="pass">Mit nur einem Handy</button></div>`}`;
+}
+function toHome(msg) { leaveChannel(); role = null; S = null; V = null; pend = null; store.del("room"); history.replaceState(null, "", location.pathname); document.body.classList.remove("ingame"); home(msg); }
+function name() { const n = clean($("#nm").value, 14); if (!n) { $("#nm").focus(); $("#nm").classList.add("bad"); return false; } me.name = n; store.set("me", me); return true; }
+let joinT;
+function join(c) {
+  code = c; role = "gast"; V = null; lastHeard = Date.now(); store.set("room", { c, at: Date.now() }); shown = "";
+  app.innerHTML = `<div class="mid"><h1>Ich suche die Runde ${h(c)} …</h1></div>`; connect(); clearTimeout(joinT);
+  joinT = setTimeout(() => { if (role === "gast" && !V) toHome(`Keine Runde mit dem Code ${c} gefunden. Prüfe den Code und ob das Gastgeber-Handy an ist.`); }, 12000);
+}
+
+// ---------------------------------------------------------------- Mitternacht
+let party = 0, partyOff = false;
+const midnight = () => { const n = new Date(); return new Date(n.getFullYear() + 1, 0, 1).getTime(); };
+function overlay() {
+  const n = Date.now(), left = midnight() - n;
+  if (left < 60000 && !partyOff) { party = 1; if (role === "host" && S && !S.paused) H.pause(true); }
+  if (party && new Date(n).getMonth() === 0 && party !== 2 && !partyOff) { party = 2; over.dataset.m = ""; }
+  let m = "";
+  if (party === 2) m = "ny"; else if (party === 1) m = "cd"; else if (V && V.paused) m = "ps" + isHost();
+  if (over.dataset.m !== m) {
+    over.dataset.m = m; over.hidden = !m; over.className = m === "ny" ? "ny" : "";
+    if (m === "ny") over.innerHTML = `<div class="konf" aria-hidden="true">${Array.from({ length: 40 }, (_, i) => `<i style="left:${rnd(100)}%;animation-delay:${-rnd(5000)}ms;animation-duration:${3000 + rnd(3000)}ms;background:${["#FFC93C", "#FF7BAC", "#fff", "#7FD8E8"][i % 4]}"></i>`).join("")}</div><h1 class="huge">Frohes neues Jahr!</h1><p class="lead">Handys weg, Gläser hoch, alle drücken. Horst Knaller drückt mit.</p><button class="go" data-a="partyoff">Weiterspielen</button>`;
+    else if (m === "cd") over.innerHTML = `<p class="lead">Gläser bereit?</p><div id="cdn"></div>`;
+    else if (m) over.innerHTML = `<h1 class="huge">Pause</h1><p class="lead">Zeit für Nachschub.</p>${isHost() ? `<button class="go" data-a="unpause">Weiterspielen</button>` : ""}`;
+  }
+  const c = $("#cdn"); if (c) c.textContent = Math.max(0, Math.ceil(left / 1000));
+}
+function clock() {
+  const l = midnight() - Date.now(), e = $("#mid"); if (l > 36 * 3600e3) { e.textContent = ""; return; }
+  const m = Math.ceil(l / 60000); e.textContent = m >= 60 ? `Noch ${Math.floor(m / 60)} Std. ${m % 60} Min. bis Mitternacht` : `Noch ${m} Min. bis Mitternacht`;
+}
+
+// ---------------------------------------------------------------- Eingaben
+const A = {
+  host() { if (name()) { H.create("multi"); wake(); } },
+  pass() { H.create("pass"); wake(); },
+  resume() { const s = store.get("host"); if (s) { H.resume(s); wake(); } },
+  em(b) { me.em = +b.dataset.v; store.set("me", me); document.querySelectorAll(".emos button").forEach((x, i) => x.setAttribute("aria-pressed", i === me.em)); },
+  start() { const o = $("#own"); if (o) S.own = o.value.split("\n").map((x) => clean(x, 140)).filter(Boolean); if (S.players.length >= 3 && S.games.length) H.start(); },
+  set(b) { const [a, x] = b.dataset.set.split(":"); if (a === "g") { const all = ["wer", "lexikon", "satz", "kritzel"], s = new Set(S.games); s.has(x) ? s.delete(x) : s.add(x); S.games = all.filter((g) => s.has(g)); } if (a === "len") S.len = x; if (a === "slow") S.slow = x === "true"; if (a === "voice") { S.voice = !S.voice; if (S.voice) speak(S.say); } H.sync(); },
+  kick(b) { const id = b.dataset.v; (S.ban ||= []).push(id); send({ t: "kick", id }); H.bye(id); },
+  async share() { const d = { title: "Die Silvester-Show", text: `Spiel mit! Code ${V.code}`, url: link() }; try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(link()); toast("Link kopiert"); } } catch {} },
+  next() { if (!V || S.ph.k !== V.k || Date.now() - (A.lt || 0) < 400) return; A.lt = Date.now(); H.advance(); },
+  skip() { H.advance(); },
+  act(b) { act(b.dataset.n != null ? +b.dataset.n : b.dataset.v); },
+  lie() { const x = clean($("#tx").value); if (!x) return $("#tx").focus(); act(x); },
+  satz() { const v = [...document.querySelectorAll(".sz")], e = v.find((x) => !x.value.trim()); if (e) return e.focus(); act(v.map((x) => clean(x.value, 45))); },
+  passok() { passOk = true; paint(); },
+  col(b) { Ink.color = b.dataset.v; Ink.w = Ink.color === "#ffffff" ? 45 : 9; document.querySelectorAll(".col").forEach((x) => x.setAttribute("aria-pressed", x === b)); },
+  undo() { Ink.st.pop(); Ink.paint(); Ink.all(); }, clr() { Ink.st = []; Ink.paint(); Ink.all(); },
+  again() { S.steps = null; S.gain = {}; S.say = line("lobby"); H.phase("lobby", {}); },
+  unpause() { H.pause(false); }, partyoff() { partyOff = true; party = 0; overlay(); if (role === "host") H.pause(false); },
+  menu() { $("#dlg").innerHTML = `<h2>Menü</h2>${isHost() ? `${S.ph.type !== "lobby" ? `<button class="soft" data-a="mpause">Pause machen</button>${S.steps && S.i < S.steps.length - 1 ? `<button class="soft" data-a="mskip">Zum nächsten Spiel springen</button>` : ""}` : ""}<button class="soft" data-a="mend">Runde für alle beenden</button>` : `<button class="soft" data-a="mleave">Runde verlassen</button>`}<button class="go" data-a="mclose">Zurück zum Spiel</button>`; $("#dlg").showModal(); },
+  mclose() { $("#dlg").close(); }, mpause() { $("#dlg").close(); H.pause(true); },
+  mskip() { $("#dlg").close(); let i = S.i + 1; while (i < S.steps.length && !["score", "finale"].includes(S.steps[i].s)) i++; S.i = i - 1; H.next(); },
+  mend() { $("#dlg").close(); H.finish(); }, mleave() { $("#dlg").close(); send({ t: "bye", id: me.id }); setTimeout(() => toHome(), 150); }
+};
+function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; setTimeout(() => e.hidden = true, 1800); }
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b && !b.disabled && A[b.dataset.a]) A[b.dataset.a](b); });
+document.addEventListener("input", (e) => { if (e.target.id === "tx") draft.x = clean(e.target.value); if (e.target.classList.contains("sz")) draft.s = [...document.querySelectorAll(".sz")].map((x) => clean(x.value, 45)); if (e.target.id === "own" && S) { S.own = e.target.value.split("\n").map((x) => clean(x, 140)).filter(Boolean); store.set("host", S); } });
+document.addEventListener("submit", (e) => {
+  e.preventDefault(); const f = e.target.id;
+  if (f === "jf") { const c = $("#cd").value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(c)) return $("#cd").focus(); if (name()) { join(c); wake(); } }
+  if (f === "pf") { const v = clean($("#pn").value, 14); if (v) { H.add(uid(), v, S.players.length % EMO.length); H.sync(); $("#pn").value = ""; $("#pn").focus(); } }
+  if (f === "gf") { const v = clean($("#gi").value, 40); $("#gi").value = ""; $("#gi").focus(); if (v) { if (role === "host") H.act(me.id, V.k, v); else send({ t: "act", id: me.id, k: V.k, a: v }); } }
+});
+
+// ---------------------------------------------------------------- Takt
+let wl = null; async function wake() { try { wl = await navigator.wakeLock.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && role) { wake(); if (role !== "pass") { if (!chOk) connect(); else if (role === "gast") send({ t: "hi", id: me.id, name: me.name, em: me.em, need: 1 }); else pushState(); } } });
+window.addEventListener("online", () => role && connect());
+setInterval(() => {
+  if (S && isHost()) H.tick();
+  if (V && endAt && !V.paused) { const total = (DAUER[V.type] || 60) * 1000 * (V.slow && V.type !== "kr_pick" ? 1.5 : 1), left = Math.max(0, endAt - Date.now()); $("#burn").style.setProperty("--p", Math.min(1, left / total)); $("#sec").textContent = Math.ceil(left / 1000); $("#fuse").classList.toggle("hot", left < 11000); if (left <= 0) autoSend(); }
+  if (pend && role === "gast" && Date.now() - pendT > 2000) { pendT = Date.now(); send({ t: "act", id: me.id, k: pend.k, a: pend.a }); }
+  clock(); if (V) overlay(); netState();
+}, 250);
+setInterval(() => { if (role === "host") pushState(); }, 4000);
+setInterval(() => { if (role === "gast") hello(); }, 5000);
+setInterval(() => { if (V && V.type === "kr_draw" && V.d.who === me.id && !Ink.cur && Ink.st.length) Ink.all(); }, 3000);
+
+// ---------------------------------------------------------------- Start
+const room = store.get("room"), hs = (location.hash.slice(1).match(/^[A-Za-z]{4}$/) || [""])[0].toUpperCase();
+if (room && me.name && Date.now() - room.at < 12 * 3600e3 && (!hs || hs === room.c)) join(room.c); else home();
+window.addEventListener("hashchange", () => { if (!role) home(); });
+})();

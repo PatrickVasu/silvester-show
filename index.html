@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Die Silvester-Show</title>
+<meta name="description" content="Das Familienspiel für die letzten Stunden des Jahres. Jeder am eigenen Handy.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0F5A46">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎇</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bar" hidden><span id="who"></span><span id="code"></span><button id="menu" data-a="menu" aria-label="Menü" hidden>☰</button></div>
+<div id="fuse" hidden><div class="wire"><div id="burn"><b></b></div></div><span id="sec"></span></div>
+<p id="net" role="status" hidden></p>
+<main id="app"></main>
+<p id="mid"></p>
+<div id="over" hidden></div>
+<dialog id="dlg"></dialog>
+<p id="toast" role="status" hidden></p>
+<noscript>Dieses Spiel braucht JavaScript.</noscript>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="content.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
