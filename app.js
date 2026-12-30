@@ -91,8 +91,8 @@ function abstand(a, b) {
 const trifft = (tipp, wort) => {
   const a = glatt(tipp), b = glatt(wort);
   if (a.join("") === b.join("")) return 2; // auch anders getrennt, z. B. „Wunder Kerze“
-  if (a.length !== b.length) return abstand(a.join(""), b.join("")) <= 1 ? 1 : 0;
-  return +b.every((w, i) => abstand(a[i], w) <= (w.length < 4 ? 0 : w.length < 7 ? 1 : 2));
+  if (a.length !== b.length || !/\s/.test(wort.trim())) return abstand(a.join(""), b.join("")) <= (a.length === b.length && b.join("").length > 6 ? 2 : 1) ? 1 : 0; // auch „Spider-Man“
+  return +b.every((w, i) => abstand(a[i], w) <= (w.length < 4 ? (a[i].length !== w.length ? 1 : 0) : w.length < 7 ? 1 : 2));
 };
 
 // ---------------------------------------------------------------- Gastgeber
