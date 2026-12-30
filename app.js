@@ -167,7 +167,7 @@ const H = {
     S.stat[p.id] = { luege: 0, naiv: 0, lach: 0, raten: 0, satz: 0 };
     return p;
   },
-  on(p) { return S.mode === "pass" || p.id === me.id || Date.now() - p.seen < 20000; },
+  on(p) { return S.mode === "pass" || p.bot || p.id === me.id || Date.now() - p.seen < 20000; },
   hi(m) {
     if (!m.id) return;
     if ((S.ban || []).includes(m.id)) return send({ t: "kick", id: m.id });
@@ -244,7 +244,7 @@ const H = {
     }
     else if (s.s === "kritzel") {
       const here = S.players.filter((p) => this.on(p));
-      const p = shuffle(here.filter((x) => !S.krDone.includes(x.id)))[0] || pick(here);
+      const p = (S.test && !S.krDone.includes(me.id) && here.find((x) => x.id === me.id)) || shuffle(here.filter((x) => !S.krDone.includes(x.id)))[0] || pick(here);
       S.krDone.push(p.id);
       S.offered = [];
       this.phase("kr_pick", { who: p.id, opts: this.words() }, [p.id]);
@@ -382,6 +382,47 @@ const H = {
     if (on !== this.last) { this.last = on; this.sync(); this.check(); }
   },
   finish() { send({ t: "end" }); store.del("host"); setTimeout(() => toHome(), 150); }
+};
+// ---------------------------------------------------------------- Übungsmodus: Computer-Mitspieler, laufen nur beim Gastgeber
+const Bots = {
+  k: null, due: {}, n: {}, bild: null, bt: 0,
+  dazu() { ["Nico", "Jenny", "Peter", "Kerstin"].filter((n) => n.toLowerCase() !== me.name.toLowerCase().split(" ")[0]).slice(0, 3).forEach((n) => { const p = H.add("bot" + uid(), n + " (Test)", rnd(EMO.length)); if (p) p.bot = 1; }); S.len = "kurz"; S.test = 1; },
+  figur() { // ein Strichmännchen mit Zubehör
+    const f = () => pick(["#10261E", "#D62246", "#1C7ED6", "#2B9348", "#F2A900", "#8B5E3C"]), st = [], z = (c, p, w = 9) => st.push({ i: uid(), c, w, p: p.map(Math.round) });
+    const kreis = (x, y, a, b) => Array.from({ length: 25 }, (_, i) => [x + a * Math.cos(i / 12 * Math.PI), y + b * Math.sin(i / 12 * Math.PI)]).flat(), x = 330 + rnd(160), c = f(), arm = () => 380 + rnd(260);
+    z(c, kreis(x, 250, 90 + rnd(50), 90 + rnd(30))); z("#10261E", kreis(x - 35, 235, 8, 8)); z("#10261E", kreis(x + 35, 235, 8, 8)); z("#D62246", [x - 40, 290, x, 290 + rnd(60) - 30, x + 40, 290]);
+    z(c, [x, 360, x, 640]); z(c, [x - 170, arm(), x, 440, x + 170, arm()]); z(c, [x - 110, 860, x, 640, x + 110, 860]);
+    const o = rnd(4), g = f(); if (o === 0) z(g, [680, 560, 880, 560, 880, 780, 680, 780, 680, 560], 14); if (o === 1) z(g, kreis(780, 640, 100, 60), 14); if (o === 2) z(g, [650, 800, 780, 500, 910, 800, 650, 800], 14); if (o === 3) z(g, Array.from({ length: 14 }, (_, i) => [640 + i * 22, 650 + (i % 2 ? 60 : -60)]).flat(), 14);
+    return st;
+  },
+  tick() {
+    if (!S || S.paused || !S.players.some((p) => p.bot)) return;
+    const t = S.ph.type, d = S.ph.d, now = Date.now(), k = S.ph.k + (t === "po_show" ? ":" + d.c + ":" + d.i : "");
+    if (this.k !== k) { this.k = k; this.due = {}; this.n = {}; this.bild = null; }
+    if (t === "kr_draw" && (H.P(d.who) || {}).bot && now - this.bt > 1300) { // malt Strich für Strich
+      this.bild ||= this.figur(); this.bt = now; const s = this.bild.shift(); if (s) { const m = { t: "ink", k: S.ph.k, s: [s] }; Ink.receive(m); send(m); }
+    }
+    for (const p of S.players.filter((q) => q.bot)) {
+      const id = p.id; if (!S.active.includes(id) || S.done.includes(id) || (!DAUER[t] && t !== "po_show")) continue;
+      if (!this.due[id]) { this.due[id] = now + 2500 + rnd(t === "po_show" ? 3000 : 7000); continue; }
+      if (now < this.due[id]) continue;
+      const n = this.n[id] = (this.n[id] || 0) + 1; this.due[id] = now + 1e9; let a;
+      if (t === "lx_write") a = pick(wuerfelLuegen(d.w).filter((x) => !Object.values(S.acts).includes(x)));
+      else if (t === "lx_vote") a = pick(S.opts.map((q, i) => q.by === id ? -1 : i).filter((i) => i >= 0));
+      else if (t === "satz_write") a = I.satzReserve.map(pick);
+      else if (t === "satz_vote") a = rnd(d.s.length);
+      else if (t === "kr_pick") a = pick(d.opts).w;
+      else if (t === "po_text") a = d.step ? pick(["Ein Strichmännchen mit Problemen", "Opa nach dem dritten Raclette", "Jemand sucht die Fernbedienung", "Ein sehr trauriger Yogakurs", "Der Nachbar ohne Hose"]) : pick(I.ideen);
+      else if (t === "po_draw") a = this.figur();
+      else if (t === "po_show") { if (rnd(3)) H.act(id, S.ph.k, d.i); continue; }
+      else { // raten: erst daneben, später vielleicht richtig
+        if (n === 1) { a = pick(["Kartoffelsalat", "Schwiegermutter", "ein Unfall?", "Käsefondue", "Horst Knaller", "Regenschirm"]); this.due[id] = now + 18000 + rnd(25000); }
+        else if (rnd(2)) a = ziel1(S.word); else continue;
+      }
+      H.act(id, S.ph.k, a);
+      if (S.ph.k !== this.k && t !== "po_show") return;
+    }
+  }
 };
 function pushState() { if (role === "host" && S) send({ t: "state", v: H.view() }); }
 
@@ -575,7 +616,7 @@ function lobby() {
   if (H_ && !pass) { const q = qrcode(0, "M"); q.addData(link()); q.make(); qr = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
   const tg = (a, l) => `<button class="tog" data-a="set" data-set="${a}" aria-pressed="false">${l}</button>`;
   return `${pass ? `<h1>Wer spielt mit?</h1><form id="pf" class="row"><input id="pn" maxlength="14" autocomplete="off" placeholder="Name" aria-label="Name" data-focus><button class="go">Dazu</button></form>` :
-    H_ ? `<h2 class="q">Zum Mitspielen scannen oder Code eintippen</h2><div class="ticket"><div class="qr">${qr}</div><div class="cd">${V.code}</div></div><button class="soft" data-a="share">Link verschicken</button>` : `<div class="mid"><h1>Du bist drin!</h1><p class="sub">Gleich geht’s los. Lass die Seite offen.</p></div>`}
+    H_ ? `${S.test ? `<p class="label"><b>Übungsrunde</b><br>Drei Computer-Mitspieler machen automatisch mit. Tippe auf „Show starten“.</p>` : ""}<h2 class="q">Zum Mitspielen scannen oder Code eintippen</h2><div class="ticket"><div class="qr">${qr}</div><div class="cd">${V.code}</div></div><button class="soft" data-a="share">Link verschicken</button>` : `<div class="mid"><h1>Du bist drin!</h1><p class="sub">Gleich geht’s los. Lass die Seite offen.</p></div>`}
   <h2>Mit dabei</h2><ul id="lp"></ul>${knaller()}
   ${H_ ? `<button id="startb" class="go" data-a="start">Show starten</button><details><summary>Show einstellen</summary><p class="lb">Spiele</p><div class="togs">${tg("g:lexikon", "Lügen-Lexikon")}${pass ? "" : tg("g:emoji", "Emoji-Rätsel")}${tg("g:satz", "Satz-Unfall")}${pass ? "" : tg("g:kritzel", "Kritzel-Katastrophe") + tg("g:post", "Kritzel-Post")}</div><p class="lb">Länge</p><div class="togs">${tg("len:kurz", "Kurz")}${tg("len:normal", "Normal")}${tg("len:lang", "Lang")}</div>${pass ? "" : `<p class="lb">Tempo</p><div class="togs">${tg("slow:true", "Gemütlich")}${tg("slow:false", "Flott")}</div>`}<p class="lb">Moderator</p><div class="togs">${tg("voice:1", "Horst spricht laut")}</div></details>` : ""}`;
 }
@@ -589,7 +630,7 @@ function home(msg = "") {
   <label for="nm">Dein Name</label><input id="nm" maxlength="14" autocomplete="off" value="${h(me.name)}" placeholder="z. B. Tante Inge">
   <p class="lb">Dein Tier</p><div class="emos">${EMO.map((e, i) => `<button data-a="em" data-v="${i}" aria-pressed="${i === me.em}">${e}</button>`).join("")}</div>
   <form id="jf"><label for="cd">Code der Runde</label><div class="row"><input id="cd" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${hash}" placeholder="ABCD"><button class="go">Mitspielen</button></div></form>
-  ${hash ? "" : `<div class="two"><button class="soft" data-a="host">Neue Runde eröffnen</button><button class="soft" data-a="pass">Mit nur einem Handy</button></div>`}`;
+  ${hash ? "" : `<div class="two"><button class="soft" data-a="host">Neue Runde eröffnen</button><button class="soft" data-a="pass">Mit nur einem Handy</button></div><button class="soft" data-a="test">🤖 Allein ausprobieren</button>`}`;
 }
 function toHome(msg) { Horst.stopp(); leaveChannel(); role = null; S = null; V = null; pend = null; store.del("room"); history.replaceState(null, "", location.pathname); document.body.classList.remove("ingame"); home(msg); }
 function name() { const n = clean($("#nm").value, 14); if (!n) { $("#nm").focus(); $("#nm").classList.add("bad"); return false; } me.name = n; store.set("me", me); return true; }
@@ -626,6 +667,7 @@ function clock() {
 const A = {
   host() { if (name()) { H.create("multi"); wake(); } },
   pass() { H.create("pass"); wake(); },
+  test() { if (name()) { H.create("multi"); Bots.dazu(); shown = ""; H.sync(); wake(); } },
   resume() { const s = store.get("host"); if (s) { H.resume(s); wake(); } },
   em(b) { me.em = +b.dataset.v; store.set("me", me); document.querySelectorAll(".emos button").forEach((x, i) => x.setAttribute("aria-pressed", i === me.em)); },
   start() { if (S.players.length >= 3 && S.games.length) H.start(); },
@@ -667,14 +709,14 @@ let wl = null; async function wake() { try { wl = await navigator.wakeLock.reque
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && role) { wake(); if (role !== "pass") { if (!chOk) connect(); else if (role === "gast") send({ t: "hi", id: me.id, name: me.name, em: me.em, need: 1 }); else pushState(); } } });
 window.addEventListener("online", () => role && connect());
 setInterval(() => {
-  if (S && isHost()) H.tick();
+  if (S && isHost()) { H.tick(); Bots.tick(); }
   if (V && endAt && !V.paused) { const total = (DAUER[V.type] || 60) * 1000 * (V.slow && V.type !== "kr_pick" ? 1.5 : 1), left = Math.max(0, endAt - Date.now()); $("#burn").style.setProperty("--p", Math.min(1, left / total)); $("#sec").textContent = Math.ceil(left / 1000); $("#fuse").classList.toggle("hot", left < 11000); if (left <= 0) autoSend(); }
   if (pend && role === "gast" && Date.now() - pendT > 2000) { pendT = Date.now(); send({ t: "act", id: me.id, k: pend.k, a: pend.a }); }
   Post.tick(); clock(); if (V) overlay(); netState();
 }, 250);
 setInterval(() => { if (role === "host") pushState(); }, 4000);
 setInterval(() => { if (role === "gast") hello(); }, 5000);
-setInterval(() => { if (V && V.type === "kr_draw" && V.d.who === me.id && !Ink.cur && Ink.st.length) Ink.all(); }, 3000);
+setInterval(() => { if (V && V.type === "kr_draw" && (V.d.who === me.id || (S && (H.P(V.d.who) || {}).bot)) && !Ink.cur && Ink.st.length) Ink.all(); }, 3000);
 
 // ---------------------------------------------------------------- Start
 const room = store.get("room"), hs = (location.hash.slice(1).match(/^[A-Za-z]{4}$/) || [""])[0].toUpperCase();
