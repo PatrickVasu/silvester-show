@@ -172,7 +172,7 @@ const Horst = {
   klar: (t) => String(t).replace(/[\u0001\u0002]/g, "").replace(/\u0003/g, ". ").replace(/\(Test\)/g, "").replace(/[„“<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 480),
   holen(t) {
     if (!this.cache.has(t)) this.cache.set(t, (async () => {
-      const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), 12000);
+      const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), 16000);
       try {
         const a = await fetch(SB_URL + "/functions/v1/horst", { method: "POST", signal: ab.signal, headers: { ...this.kopf, "Content-Type": "application/json" }, body: JSON.stringify({ text: t }) });
         if (!a.ok) throw new Error("stimme"); this.fehler = 0; return URL.createObjectURL(await a.blob());
@@ -180,7 +180,7 @@ const Horst = {
     })());
     return this.cache.get(t);
   },
-  async vorab(T) { for (const t of T.filter(Boolean)) { if (!this.an()) return; await this.holen(this.klar(t)); } }, // nacheinander laden, damit nichts stockt
+  vorab(T) { const L = T.filter(Boolean), spur = async () => { while (L.length && this.an()) await this.holen(this.klar(L.shift())); }; spur(); spur(); }, // zwei gleichzeitig laden, damit nichts stockt
   // Was wird in welcher Phase vorgelesen?
   phase(t, d) {
     if (!this.an()) { if (this.jetzt && this.jetzt.text) this.stopp(); return; }
