@@ -129,15 +129,21 @@ const Horst = {
     const spiel = ((S.steps || []).slice(0, S.i).filter((x) => x.s === "intro").pop() || {}).g, malen = spiel === "kritzel" || spiel === "post";
     return I.knallerNamen[n].filter((x) => !x[2] || (k === "hallo" ? x[2] === "start" : x[2] === "stand" || (x[2] === "malen" && malen)));
   },
-  name(k) { const o = this.offen().filter((n) => this.passt(n, k).length); if (!o.length) return null; const n = pick(o); (S.dran ||= []).push(n); return this.frei(this.passt(n, k)); },
+  name(k) { const o = this.offen().filter((n) => this.passt(n, k).length); if (!o.length) return null; const n = pick(o); (S.dran ||= []).push(n); return this.frei(this.passt(n, k)).slice(0, 2); },
   sagt(k) { // erst der Namensspruch, dann (mit Pause oder Überleitung) der allgemeine
     if (k !== "hallo" && k !== "score") return [this.frei(I.knaller[k])];
+    const lage = k === "score" ? Kom.stand() : null;
     const out = [], n = this.name(k), rest = S.steps.slice(S.i).filter((x) => x.s === "score").length;
     if (n) out.push(n);
     if (k === "score" && n && this.offen().length >= rest) out.push(this.name(k)); // viele Mitspieler: zwei auf einmal, damit alle drankommen
-    else {
+    if (lage) { // zum Schluss etwas zum echten Punktestand
+      const u = I.knallerUeber.filter((x) => !(S.gesagt || []).includes(x[0]));
+      if (out.length && u.length && rnd(2)) { const x = this.frei(u); out.push([x[0], x[1] + " " + lage[1], lage[1]]); } else out.push(lage);
+      return out.filter(Boolean);
+    }
+    if (out.length < 2) {
       const zweit = k === "score" && !n ? (S.dran || []).flatMap((x) => this.passt(x, k)).filter((x) => !S.gesagt.includes(x[0])) : [];
-      if (zweit.length) out.push(this.frei(zweit));
+      if (zweit.length) out.push(this.frei(zweit).slice(0, 2));
       out.push(this.frei(I.knaller[k]));
     }
     if (out.length > 1 && out[1]) { // höchstens jede Überleitung einmal pro Show, sonst nur Pause
@@ -149,7 +155,14 @@ const Horst = {
   // Ton: ein einziges Audio-Element, das beim ersten Tippen freigeschaltet wird (nötig für iPhones)
   // Einträge der Warteschlange: { id } = Aufnahme, { text } = live vorgelesen, pause = Stille davor
   jetzt: null, gen: 0,
-  spiel(L) { if (!S || !S.voice) return; this.stopp(); this.liste = L.filter((x) => x[0]).flatMap((x, i) => x[0].split("+").map((id, j) => ({ id, pause: i && !j ? 1100 : j ? 350 : 0 }))); this.weiter(); },
+  spiel(L) { if (!S || !S.voice) return; this.stopp(); 
+    this.liste = L.flatMap((x, i) => { // [Aufnahme, Text] oder [null, Text] = live; [Aufnahme, Text, Rest] = Überleitung aufgenommen, Rest live
+      const live = x[0] ? x[2] : x[1], A = (x[0] || "").split("+").filter(Boolean).map((id, j) => ({ id, pause: i && !j ? 1100 : j ? 350 : 0 }));
+      if (live && this.kann()) A.push({ text: this.klar(live), art: "spruch", pause: A.length ? 350 : i ? 1100 : 0 }); else if (x[2]) return [];
+      return A;
+    });
+    this.liste.filter((x) => x.text).forEach((x) => this.holen(x.text, "spruch")); this.weiter();
+  },
   lies(T) { // live vorlesen; eine laufende Aufnahme darf vorher ausreden
     const L = T.filter(Boolean).map((text, i) => ({ text: this.klar(text), pause: i ? 700 : 400 })); this.vorab(T);
     if (this.jetzt && this.jetzt.id) this.liste = L; else { this.stopp(); this.liste = L; this.weiter(); }
@@ -159,7 +172,7 @@ const Horst = {
     const x = this.liste.shift(), g = ++this.gen; this.jetzt = x || null; this.laut = false; this.zeig(); if (!x) return;
     this.bereit();
     if (x.pause) await new Promise((f) => setTimeout(f, x.pause));
-    const url = x.id ? "audio/" + x.id + ".mp3" : await this.holen(x.text);
+    const url = x.id ? "audio/" + x.id + ".mp3" : await this.holen(x.text, x.art);
     if (g !== this.gen) return; if (!url) return this.weiter();
     this.leer = false; this.laut = true; this.zeig(); this.el.src = url; const p = this.el.play(); if (p) p.catch(() => { if (g === this.gen) this.weiter(); });
   },
@@ -183,17 +196,17 @@ const Horst = {
   kann() { return !!(this.live && S && this.fehler < 3); }, // Stimme verfügbar (Vorlesen auf Antippen)
   an() { return !!(this.kann() && S.voice && S.lesen); }, // liest zusätzlich von selbst vor
   klar: (t) => String(t).replace(/[\u0001\u0002]/g, "").replace(/\u0003/g, ". ").replace(/\(Test\)/g, "").replace(/[„“<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 480),
-  holen(t) {
+  holen(t, art) {
     if (!this.cache.has(t)) this.cache.set(t, (async () => {
       const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), 16000);
       try {
-        const a = await fetch(SB_URL + "/functions/v1/horst", { method: "POST", signal: ab.signal, headers: { ...this.kopf, "Content-Type": "application/json" }, body: JSON.stringify({ text: t }) });
+        const a = await fetch(SB_URL + "/functions/v1/horst", { method: "POST", signal: ab.signal, headers: { ...this.kopf, "Content-Type": "application/json" }, body: JSON.stringify({ text: t, art }) });
         if (!a.ok) throw new Error("stimme"); this.fehler = 0; return URL.createObjectURL(await a.blob());
       } catch { this.fehler++; this.cache.delete(t); return null; } finally { clearTimeout(uhr); }
     })());
     return this.cache.get(t);
   },
-  vorab(T) { const L = T.filter(Boolean), spur = async () => { while (L.length && this.kann()) await this.holen(this.klar(L.shift())); }; spur(); spur(); }, // zwei gleichzeitig laden, damit nichts stockt
+  vorab(T, art) { const L = T.filter(Boolean), spur = async () => { while (L.length && this.kann()) await this.holen(this.klar(L.shift()), art); }; spur(); spur(); }, // zwei gleichzeitig laden, damit nichts stockt
   // Was wird in welcher Phase vorgelesen?
   phase(t, d) {
     if (!this.kann()) { if (this.jetzt && this.jetzt.text) this.stopp(); return; }
@@ -206,6 +219,38 @@ const Horst = {
   laden() { [...Object.values(I.knaller), ...Object.values(I.knallerNamen), I.knallerUeber].flat().filter((x) => x[0]).forEach((x, i) => setTimeout(() => fetch("audio/" + x[0] + ".mp3").catch(() => {}), 400 + i * 120)); }
 };
 const line = (k) => Horst.sagt(k);
+// Kommentare zu echten Ereignissen: [null, Text]; ohne Aufnahme, daher live gesprochen (oder nur als Sprechblase)
+const Kom = {
+  n(id) { const p = S.players.find((x) => x.id === id); return p ? p.name.replace(/ \(Test\)/, "") : ""; },
+  sag(k, w = {}) { const x = Horst.frei(window.KOMMENTARE[k].map((t) => ["k:" + t, t])); return [null, x[1].replace(/\{([ABN])\}/g, (_, c) => w[c] ?? "")]; },
+  stand() { // sucht sich aus allem, was gerade stimmt, etwas aus
+    const R = S.players.slice().sort((a, b) => b.score - a.score), [a, b] = R, z = R[R.length - 1], alt = S.alt || {}, vor = S.fuehrt;
+    if (R.length < 2 || !a.score) return null;
+    const n = (p) => this.n(p.id), dicht = a.score - b.score, zuletzt = R.map((p) => [p, p.score - (alt[p.id] || 0)]).sort((x, y) => y[1] - x[1]), M = [];
+    if (!dicht) M.push(["gleich", { A: n(a), B: n(b) }]);
+    else {
+      const neu = vor && vor !== a.id && this.n(vor);
+      if (neu) M.push(["wechsel", { A: n(a), B: neu }], ["wechsel", { A: n(a), B: neu }]);
+      if (vor === a.id) M.push(["bleibt", { A: n(a), B: n(z) }]); else if (!neu) M.push(["fuehrt", { A: n(a), N: a.score }]);
+      if (dicht <= 200) M.push(["knapp", { A: n(a), B: n(b), N: dicht }]);
+      if (dicht >= 1000) M.push(["weit", { A: n(a), B: n(b), N: dicht }]);
+    }
+    if (z.score < R[R.length - 2].score) M.push([z.score ? "letzt" : "null", { A: n(z), N: z.score }]);
+    if (vor && zuletzt[0][1] >= 500 && zuletzt[0][1] > zuletzt[1][1]) M.push(["sprung", { A: n(zuletzt[0][0]), N: zuletzt[0][1] }]);
+    S.alt = Object.fromEntries(R.map((p) => [p.id, p.score])); S.fuehrt = a.id;
+    const war = S.komArt, L = M.filter((x) => x[0] !== war), x = pick(L.length ? L : M); S.komArt = x[0]; return this.sag(...x);
+  },
+  urteil(d) { // Erfindungen, Quiz, Schwarze Lücke
+    const [w] = d.res, art = d.erf ? "erf" : "antw", leer = d.res.filter((q) => q.by && !q.v.length && this.n(q.by)); if (!w || !w.v.length) return null;
+    if (leer.length === 1 && !rnd(3)) return this.sag(art + "Null", { A: this.n(leer[0].by) });
+    return !w.by ? this.sag("horst") : this.n(w.by) ? this.sag(art + "Sieg", { A: this.n(w.by) }) : null;
+  },
+  satz(res) { const w = res[0], by = w && w.v ? shuffle([...new Set(w.by.filter(Boolean))].map((x) => this.n(x)).filter(Boolean)) : []; return by.length > 1 ? this.sag("satz", { A: by[0], B: by[1] }) : null; },
+  wer(q) { const T = Object.values(q.tipp), ja = T.filter((x) => x === q.by).length, A = this.n(q.by); return !A ? null : this.sag(!T.length ? "geTeils" : !ja ? "geNie" : ja === T.length && ja > 1 ? "geAlle" : "geTeils", { A }); },
+  emoji(d) { return d.right.length ? (rnd(2) ? this.sag("emSchnell", { A: this.n(d.right[0]) }) : null) : this.sag("emNie"); },
+  bild(d) { return d.right.length ? this.sag("krJa", { A: this.n(d.who), B: this.n(d.right[0]) }) : this.sag("krNie", { A: this.n(d.who) }); },
+  los(k) { if (k && S.voice) Horst.spiel([k]); },
+};
 
 const H = {
   create(mode) {
@@ -295,7 +340,7 @@ const H = {
       st.push({ s: "score" });
     }
     st.pop(); st.push({ s: "finale" });
-    S.steps = st; S.i = -1; S.hand = {}; S.tausch = []; S.dran = []; S.gesagt = []; S.krDone = [];
+    S.steps = st; S.i = -1; S.hand = {}; S.tausch = []; S.dran = []; S.gesagt = []; S.alt = null; S.fuehrt = null; S.komArt = null; S.krDone = [];
     S.players.forEach((p) => { p.score = 0; S.stat[p.id] = { lach: 0, spion: 0, luecke: 0, raten: 0, satz: 0 }; });
     this.next();
   },
@@ -396,12 +441,13 @@ const H = {
       this.phase("lu_vote", { q: d.q, opts: o.map((q) => q.x), own });
     } else if (t === "ge_write") {
       const o = S.opts = shuffle(Object.entries(A).map(([by, x]) => ({ by, x }))), own = {}; o.forEach((q, i) => own[q.by] = i);
-      if (o.length < 2) { this.phase("ge_r", { f: d.f, i: -1, res: o.map((q) => ({ ...q, tipp: {} })) }); return; }
+      if (o.length < 2) { this.phase("ge_r", { f: d.f, i: -1, res: o.map((q) => ({ ...q, tipp: {} })) }); S.koms = []; return; }
       this.phase("ge_tipp", { f: d.f, opts: o.map((q) => q.x), own });
     } else if (t === "ge_tipp") {
       this.phase("ge_r", { f: d.f, i: -1, res: S.opts.map((q, i) => ({ x: q.x, by: q.by, tipp: Object.fromEntries(Object.entries(A).filter(([id, T]) => id !== q.by && T[i]).map(([id, T]) => [id, T[i]])) })) });
+      S.koms = S.ph.d.res.map((q) => Kom.wer(q)); if (S.voice && Horst.kann()) Horst.vorab(S.koms.filter(Boolean).map((x) => x[1]), "spruch"); // vorher laden, damit es beim Enttarnen sitzt
     } else if (t === "ge_r" && d.i < d.res.length - 1) { // einer nach dem anderen wird enttarnt
-      const q = d.res[++d.i]; Object.entries(q.tipp).forEach(([id, x]) => { if (x === q.by) { this.give(id, 100); if (S.stat[id]) S.stat[id].spion++; } else this.give(q.by, 50); }); this.sync(); if (Horst.an() && this.P(q.by)) Horst.lies(["Das war " + this.P(q.by).name + "!"]);
+      const q = d.res[++d.i]; Object.entries(q.tipp).forEach(([id, x]) => { if (x === q.by) { this.give(id, 100); if (S.stat[id]) S.stat[id].spion++; } else this.give(q.by, 50); }); d.kom = (S.koms || [])[d.i] || null; this.sync(); Kom.los(d.kom);
     } else if (t === "er_write" || t === "kl_write") {
       let o = Object.entries(A).map(([by, x]) => ({ by, x })); shuffle(t === "er_write" ? I.erfindungen.map((x) => "\u0001" + x[0] + "\u0002\u0003„" + x[1] + "“") : I.ausreden).forEach((x) => { if (o.length < 3 && !o.some((q) => q.x === x)) o.push({ by: null, x }); });
       S.opts = o = shuffle(o); const own = {}; o.forEach((q, i) => { if (q.by) own[q.by] = i; });
@@ -409,9 +455,9 @@ const H = {
     } else if (t === "lu_vote") {
       const res = S.opts.map((q) => ({ x: q.x, by: q.by, v: [] })); Object.entries(A).forEach(([id, i]) => res[i].v.push(id));
       res.forEach((q) => { if (q.by) { S.stat[q.by] && (S.stat[q.by].luecke += q.v.length); } }); res.sort((a, b) => b.v.length - a.v.length);
-      const q = S.steps[S.i].q; this.phase("lu_r", { res, auf: 0, f: d.f, wahr: d.f && !d.erf ? q[1] : null });
+      const q = S.steps[S.i].q; this.phase("lu_r", { res, auf: 0, f: d.f, erf: d.erf, wahr: d.f && !d.erf ? q[1] : null }); S.kom = Kom.urteil(S.ph.d); if (S.kom && S.voice && Horst.kann()) Horst.vorab([S.kom[1]], "spruch");
     } else if (t === "lu_r" && !d.auf) { // erst jetzt kommt raus, wer es war
-      d.auf = 1; d.res.forEach((q) => q.by && q.v.length && this.give(q.by, q.v.length * 200)); this.sync(); if (Horst.an() && d.wahr) Horst.lies(["Und so ist es wirklich: " + d.wahr]);
+      d.auf = 1; d.res.forEach((q) => q.by && q.v.length && this.give(q.by, q.v.length * 200)); d.kom = S.kom || null; this.sync(); if (Horst.an() && d.wahr) Horst.lies(["Und so ist es wirklich: " + d.wahr]); else Kom.los(d.kom);
     } else if (t === "satz_write") {
       const ids = shuffle(Object.keys(A)), n = Math.min(6, Math.max(3, ids.length));
       const cols = [0, 1, 2, 3].map((f) => {
@@ -428,11 +474,11 @@ const H = {
       Object.values(A).forEach((i) => res[i].v++);
       res.forEach((r) => new Set(r.by.filter(Boolean)).forEach((id) => { this.give(id, r.v * 100); if (S.stat[id]) S.stat[id].satz += r.v; }));
       res.sort((a, b) => b.v - a.v);
-      this.phase("satz_r", { res });
+      { const kom = Kom.satz(res); this.phase("satz_r", { res, kom }); Kom.los(kom); }
     } else if (t === "kr_pick") {
       S.word = A[d.who] || pick(d.opts).w; (S.used.gemalt ||= []).push(S.word); store.set("used", S.used);
       this.phase("kr_draw", { who: d.who, word: S.word, right: [], feed: [] }, S.players.map((p) => p.id).filter((x) => x !== d.who));
-    } else if (t === "em_play") this.phase("em_r", { e: d.e, g: d.g, word: ziel1(S.word), right: d.right });
+    } else if (t === "em_play") { const kom = Kom.emoji(d); this.phase("em_r", { e: d.e, g: d.g, word: ziel1(S.word), right: d.right, kom }); Kom.los(kom); }
     else if (t === "po_text" || t === "po_draw") {
       const B = S.post, n = B.ids.length, ideen = shuffle(I.ideen);
       B.ch.forEach((c, i) => {
@@ -447,7 +493,7 @@ const H = {
       if (d.i + 1 < d.total) Post.push(d.c, d.i + 1); else if (d.c + 1 < d.n) Post.push(d.c + 1, 0);
       this.sync(); { const e = S.post.ch[d.c][d.i]; if (e.x && Horst.an()) Horst.lies([e.x]); else { if (Horst.jetzt && Horst.jetzt.text) Horst.stopp(); if (e.x) Horst.vorab([e.x]); } }
     }
-    else if (t === "kr_draw") this.phase("kr_r", { who: d.who, word: S.word, right: d.right });
+    else if (t === "kr_draw") { const kom = Kom.bild(d); this.phase("kr_r", { who: d.who, word: S.word, right: d.right, kom }); Kom.los(kom); }
     else if (S.steps) this.next();
   },
   finale() {
@@ -459,7 +505,7 @@ const H = {
     best("raten", "Adlerauge am Bande", (n) => `${n}-mal erkannt, was das sein sollte`);
     best("satz", "Blech-Literaturpreis", (n) => `Mitschuld an Textunfällen mit ${n} Stimmen`);
     S.players.forEach((p, i) => { if (!aw[p.id]) aw[p.id] = rest.pop() || I.award[0]; });
-    S.say = line("finale");
+    S.say = line("finale"); { const w = S.players.slice().sort((a, b) => b.score - a.score)[0]; if (w && w.score) S.say.unshift(Kom.sag("sieg", { A: Kom.n(w.id), N: w.score })); }
     const d = {}; S.players.forEach((p, i) => d[p.id] = { a: aw[p.id], p: pro[i % pro.length] });
     this.phase("finale", { a: d });
   },
@@ -613,10 +659,11 @@ const P = (id) => V.players.find((p) => p.id === id) || { name: "Jemand", em: 0,
 const nm = (id) => h(P(id).name);
 const chip = (p, x = "") => `<span class="chip ${x}"><i>${EMO[p.em] || "🦄"}</i>${h(p.name)}</span>`;
 const isHost = () => role === "host" || role === "pass";
-const knaller = () => `<figure class="knaller"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="#FFD9B0"/><path d="M9 30C8 10 26 4 34 7c14-3 24 9 21 23-5-3-8-9-9-13-9 6-24 4-30 1-2 4-4 9-7 12Z" fill="#5A2A12"/><circle cx="24" cy="33" r="3" fill="#10261E"/><circle cx="41" cy="33" r="3" fill="#10261E"/><path d="M18 43c5-5 11-4 14-1 3-3 9-4 14 1-5 4-11 3-14 0-3 3-9 4-14 0Z" fill="#5A2A12"/><path d="m32 57-11-6v13l11-5 11 5V51Z" fill="#E8347A"/></svg><figcaption>${V.say.map((x) => `<p>${h(x[1])}</p>`).join("")}</figcaption></figure>`;
+const knaller = (say = V.say) => `<figure class="knaller"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="#FFD9B0"/><path d="M9 30C8 10 26 4 34 7c14-3 24 9 21 23-5-3-8-9-9-13-9 6-24 4-30 1-2 4-4 9-7 12Z" fill="#5A2A12"/><circle cx="24" cy="33" r="3" fill="#10261E"/><circle cx="41" cy="33" r="3" fill="#10261E"/><path d="M18 43c5-5 11-4 14-1 3-3 9-4 14 1-5 4-11 3-14 0-3 3-9 4-14 0Z" fill="#5A2A12"/><path d="m32 57-11-6v13l11-5 11 5V51Z" fill="#E8347A"/></svg><figcaption>${say.map((x) => `<p>${h(x[1])}</p>`).join("")}</figcaption></figure>`;
 // Text mit Hörer zum Antippen; der Hörer liegt neben der Karte, damit er keine Stimme auslöst
 const satzText = (s) => (s[0] === "Satz" ? "" : s[0] + ": ") + s[1];
 const mt = (text, html) => V.vor && text ? `<div class="mt">${html}<button class="ton" data-a="ton" data-t="${h(Horst.klar(text))}" aria-label="Vorlesen">🎧</button></div>` : html;
+const kom = () => V.d.kom ? knaller([V.d.kom]) : "";
 const schritte = (l) => `<ol class="schritte">${l.map((x) => `<li>${x}</li>`).join("")}</ol>`;
 const nextBtn = (t = "Weiter") => isHost() ? `<button class="go" data-a="next">${t}</button>` : `<p class="hint">Weiter geht es, wenn der Gastgeber tippt.</p>`;
 
@@ -692,22 +739,22 @@ function screen() {
     case "ge_write": return `${mt(d.f, `<p class="lsatz">${h(d.f)}</p>`)}<label for="tx">Deine Antwort</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="Niemand sieht, dass sie von dir ist. Noch nicht."></textarea><button class="go" data-a="lie">Abgeben</button>`;
     case "ge_tipp": return `<h2 class="q">${h(d.f)}</h2><h1>Von wem ist das?</h1><div class="list">${d.opts.map((o, i) => d.own[id] === i ? "" : mt(o, `<div class="label"><p>${h(o)}</p><select class="wt" data-n="${i}" aria-label="Wer hat das gesagt?"><option value="">Wer war’s?</option>${V.players.filter((p) => p.id !== id).map((p) => `<option value="${h(p.id)}">${EMO[p.em]} ${h(p.name)}</option>`).join("")}</select></div>`)).join("")}</div><p id="wth" class="label pink" role="alert" hidden>Da fehlt noch ein Tipp. Du kannst trotzdem abgeben, tippe dann einfach noch mal.</p><button class="go" data-a="tipps">Tipps abgeben</button>`;
     case "ge_r": { const fertig = d.i >= d.res.length - 1;
-      return `<h2 class="q">${h(d.f)}</h2><h1>${d.i < 0 ? "Jetzt wird enttarnt" : fertig ? "Alle enttarnt" : "Und das war …"}</h1><div class="list">${d.res.map((q, i) => { const T = Object.entries(q.tipp), ja = T.filter(([, x]) => x === q.by); return mt(q.x, `<div class="label ${i <= d.i ? "gold" : ""} ${i === d.i ? "neu" : ""}"><p>${h(q.x)}</p>${i <= d.i ? `<b class="autor">${EMO[P(q.by).em]} ${nm(q.by)}</b><small>${!T.length ? "Niemand hat getippt." : ja.length ? `Erkannt von ${ja.map(([x]) => nm(x)).join(", ")}.` : "Niemand hat es erkannt!"}${T.length > ja.length ? ` Verdächtigt: ${[...new Set(T.filter(([, x]) => x !== q.by).map(([, x]) => x))].map(nm).join(", ")}.` : ""}</small>` : ""}</div>`); }).join("") || `<p class="lead">Niemand hat geantwortet. Feiglinge.</p>`}</div>${isHost() ? `<button class="go" data-a="next">${fertig ? "Weiter" : d.i < 0 ? "Ersten enttarnen" : "Nächsten enttarnen"}</button>` : `<p class="hint">Der Gastgeber enttarnt.</p>`}`; }
+      return `<h2 class="q">${h(d.f)}</h2><h1>${d.i < 0 ? "Jetzt wird enttarnt" : fertig ? "Alle enttarnt" : "Und das war …"}</h1><div class="list">${d.res.map((q, i) => { const T = Object.entries(q.tipp), ja = T.filter(([, x]) => x === q.by); return mt(q.x, `<div class="label ${i <= d.i ? "gold" : ""} ${i === d.i ? "neu" : ""}"><p>${h(q.x)}</p>${i <= d.i ? `<b class="autor">${EMO[P(q.by).em]} ${nm(q.by)}</b><small>${!T.length ? "Niemand hat getippt." : ja.length ? `Erkannt von ${ja.map(([x]) => nm(x)).join(", ")}.` : "Niemand hat es erkannt!"}${T.length > ja.length ? ` Verdächtigt: ${[...new Set(T.filter(([, x]) => x !== q.by).map(([, x]) => x))].map(nm).join(", ")}.` : ""}</small>` : ""}</div>`); }).join("") || `<p class="lead">Niemand hat geantwortet. Feiglinge.</p>`}</div>${kom()}${isHost() ? `<button class="go" data-a="next">${fertig ? "Weiter" : d.i < 0 ? "Ersten enttarnen" : "Nächsten enttarnen"}</button>` : `<p class="hint">Der Gastgeber enttarnt.</p>`}`; }
     case "kl_write": return `${mt(d.f, `<p class="lsatz">${h(d.f)}</p>`)}<label for="tx">Deine beste falsche Antwort</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="Hauptsache lustig"></textarea><button class="soft" data-a="idee">🎲 Ausrede würfeln</button><button class="go" data-a="lie">Abgeben</button>`;
     case "lu_play": { const hand = d.hand[id] || [];
       return `${mt(d.q.replace(/\{[NAD]\}/, "… hm …"), `<p class="lsatz">${h(d.q).replace(/\{[NAD]\}/, `<span class="loch"><i>Lücke</i></span>`)}</p>`)}<h2 class="q">Deine Karten</h2><div class="hand">${hand.map((k, i) => `<button class="karte" data-a="act" data-n="${i}">${h(window.Satzbau.karte(k))}</button>`).join("")}</div>${d.tausch.includes(id) ? "" : `<button class="soft" data-a="tausch">Alle Karten tauschen (geht nur einmal)</button>`}`; }
     case "lu_vote": return `${d.f ? `<h2 class="q">${d.erf ? "Welche Erfindung kaufst du sofort?" : "Welche Antwort ist die beste?"}</h2><h1>${h(d.f)}</h1>` : `<h1>Welcher Satz ist der böseste?</h1>`}<div class="list">${d.opts.map((o, i) => mt(o, `<button class="label" data-a="act" data-n="${i}" ${d.own[id] === i ? "disabled" : ""}>${fett(o)}${d.own[id] === i ? `<small>${d.erf ? "Deine eigene Erfindung" : d.f ? "Deine eigene Antwort" : "Deine eigene Karte"}</small>` : ""}</button>`)).join("")}</div>`;
     case "lu_r": { const max = d.res[0] ? d.res[0].v.length : 0;
-      return `${d.f ? `<h2 class="q">${h(d.f)}</h2>` : ""}<h1>${d.auf ? "Diese Leute brauchen Hilfe" : "Das Urteil ist gefallen"}</h1>${d.auf && d.wahr ? `${mt("Und so ist es wirklich: " + d.wahr, `<div class="label pink"><b>Und so ist es wirklich</b><p>${h(d.wahr)}</p></div>`)}` : ""}<div class="list">${d.res.map((r) => mt(r.x, `<div class="label ${max && r.v.length === max ? "gold" : ""}"><p>${fett(r.x)}</p><small>${r.v.length} ${r.v.length === 1 ? "Stimme" : "Stimmen"}</small>${d.auf ? `<div class="chips">${r.by ? chip(P(r.by)) : "Das war Horst Knaller."}</div>` : ""}</div>`)).join("")}</div>${d.auf ? nextBtn() : isHost() ? `<button class="go" data-a="next">Wer war das?</button>` : `<p class="hint">Gleich kommt raus, ${d.f ? "wer was geschrieben hat" : "wer welche Karte gelegt hat"}.</p>`}`; }
+      return `${d.f ? `<h2 class="q">${h(d.f)}</h2>` : ""}<h1>${d.auf ? "Diese Leute brauchen Hilfe" : "Das Urteil ist gefallen"}</h1>${d.auf && d.wahr ? `${mt("Und so ist es wirklich: " + d.wahr, `<div class="label pink"><b>Und so ist es wirklich</b><p>${h(d.wahr)}</p></div>`)}` : ""}<div class="list">${d.res.map((r) => mt(r.x, `<div class="label ${max && r.v.length === max ? "gold" : ""}"><p>${fett(r.x)}</p><small>${r.v.length} ${r.v.length === 1 ? "Stimme" : "Stimmen"}</small>${d.auf ? `<div class="chips">${r.by ? chip(P(r.by)) : "Das war Horst Knaller."}</div>` : ""}</div>`)).join("")}</div>${kom()}${d.auf ? nextBtn() : isHost() ? `<button class="go" data-a="next">Wer war das?</button>` : `<p class="hint">Gleich kommt raus, ${d.f ? "wer was geschrieben hat" : "wer welche Karte gelegt hat"}.</p>`}`; }
     case "satz_write": return `<h1>Vier Zutaten für den Unfall</h1><p class="sub">Ein Wort reicht jeweils. Alles landet in verschiedenen Texten.</p>${I.satzFelder.map((f, i) => `<label for="s${i}">${f.f}</label><input id="s${i}" class="sz" maxlength="45" autocomplete="off" placeholder="${f.b}" ${i ? "" : "data-focus"}>${i === 1 ? `<p id="gfh" class="label pink" role="alert" hidden></p>` : ""}`).join("")}<button class="go" data-a="satz">Abgeben</button>`;
     case "satz_vote": return `<h1>Was ist der schlimmste Unfall?</h1><div class="list">${d.s.map((s, i) => mt(satzText(s), `<button class="label satz" data-a="act" data-n="${i}">${s[0] === "Satz" ? "" : `<small>${h(s[0])}</small>`}${fett(s[1])}</button>`)).join("")}</div>`;
-    case "satz_r": return `<h1>Der Totalschaden</h1><div class="list">${d.res.map((r, i) => mt(satzText(r.s), `<div class="label ${!i && r.v ? "gold" : ""} satz">${r.s[0] === "Satz" ? "" : `<small>${h(r.s[0])}</small>`}${fett(r.s[1])}<div class="chips"><small>${r.v} ${r.v === 1 ? "Stimme" : "Stimmen"}, schuld: ${[...new Set(r.by)].map((x) => x ? nm(x) : "Horst").join(", ")}</small></div></div>`)).join("")}</div>${nextBtn()}`;
+    case "satz_r": return `<h1>Der Totalschaden</h1><div class="list">${d.res.map((r, i) => mt(satzText(r.s), `<div class="label ${!i && r.v ? "gold" : ""} satz">${r.s[0] === "Satz" ? "" : `<small>${h(r.s[0])}</small>`}${fett(r.s[1])}<div class="chips"><small>${r.v} ${r.v === 1 ? "Stimme" : "Stimmen"}, schuld: ${[...new Set(r.by)].map((x) => x ? nm(x) : "Horst").join(", ")}</small></div></div>`)).join("")}</div>${kom()}${nextBtn()}`;
     case "kr_pick": return d.who === me.id ? (done ? `<div class="mid"><h1>Gleich geht’s los</h1></div>` : `<h1>Du malst! Such dir etwas aus.</h1><div class="list">${d.opts.map((o) => `<button class="label" data-a="act" data-v="${h(o.w)}"><small>${h(o.g)}</small><b>${h(o.w)}</b></button>`).join("")}</div><button class="soft" data-a="neu">Andere Begriffe zeigen</button>`) : `<div class="mid"><div class="big">${EMO[P(d.who).em]}</div><h1>${nm(d.who)} malt gleich</h1><p class="sub">Senkt eure Erwartungen.</p></div>`;
     case "kr_draw": { const D = d.who === me.id, cv = `<canvas id="cv" width="800" height="800" class="${D ? "dr" : ""}" aria-label="Zeichenfläche"></canvas>`;
       if (D) return `<h2 class="q">Male:</h2><h1>${h(d.word)}</h1>${cv}${tools()}<ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`;
       return `<h2 class="q">${nm(d.who)} malt. Was soll das sein?</h2>${luecke(d.word)}${cv}${V.done.includes(id) ? `<h1>Erraten! Pssst.</h1>` : !V.active.includes(id) ? "" : `<form id="gf" class="row"><input id="gi" data-focus maxlength="40" autocomplete="off" enterkeyhint="send" placeholder="Dein Tipp" aria-label="Dein Tipp"><button class="go">Raten</button></form>`}<ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`; }
     case "em_play": return `<h2 class="q">${h(d.g)}</h2><p class="emo">${h(d.e)}</p>${luecke(d.word[0])}${!V.active.includes(id) ? `<p class="sub">Du steigst gleich ein.</p>` : V.done.includes(id) ? `<h1>Erraten! Pssst.</h1>` : `<form id="gf" class="row"><input id="gi" data-focus maxlength="60" autocomplete="off" enterkeyhint="send" placeholder="Dein Tipp" aria-label="Dein Tipp"><button class="go">Raten</button></form>`}<ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`;
-    case "em_r": return `<h2 class="q">${h(d.g)}</h2><p class="emo">${h(d.e)}</p><h1>${h(d.word)}</h1><p class="lead">${d.right.length ? `Erraten von ${d.right.map(nm).join(", ")}.` : "Niemand hat es erraten. Horst ist enttäuscht, aber nicht überrascht."}</p>${nextBtn()}`;
+    case "em_r": return `<h2 class="q">${h(d.g)}</h2><p class="emo">${h(d.e)}</p><h1>${h(d.word)}</h1><p class="lead">${d.right.length ? `Erraten von ${d.right.map(nm).join(", ")}.` : "Niemand hat es erraten. Schade."}</p>${kom()}${nextBtn()}`;
     case "po_text": {
       if (!d.step) return `<h1>Schreib einen verrückten Satz</h1><p class="sub">Jemand anderes muss ihn gleich malen.</p><label for="tx">Dein Satz</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="z. B. ${h(I.ideen[0])}"></textarea><button class="soft" data-a="idee">🎲 Idee würfeln</button><button class="go" data-a="lie">Abschicken</button>`;
       const m = Post.mine(); if (Post.need().length) return `<div class="mid"><h1>Deine Post kommt gleich …</h1></div>`;
@@ -716,7 +763,7 @@ function screen() {
       return `<h2 class="q">Male diesen Satz:</h2><h1>${h(Post.get(...m).x)}</h1><canvas id="cv" width="800" height="800" class="dr" aria-label="Zeichenfläche"></canvas>${tools()}<button class="go" data-a="bild">Bild abschicken</button>`; }
     case "po_show": { const E = Array.from({ length: d.i + 1 }, (_, i) => [Post.get(d.c, i), i]), last = d.i === d.total - 1;
       return `<h2 class="q">Kritzel-Post ${d.c + 1} von ${d.n}</h2>${E.map(([e, i]) => !e ? `<p class="sub">Seite wird geladen …</p>` : `<section class="blatt"><p class="wer">${e.by ? `${EMO[P(e.by).em]} ${nm(e.by)}` : "Horst Knaller"} ${e.d ? (e.d.length ? "malt" : "malt leider gar nichts") : i ? "sieht" : "schreibt"}:</p>${e.d ? bild(d.c, i) : mt(e.x, `<p class="spruch">${h(e.x)}</p>`)}<button class="lach" data-a="lach" data-n="${i}" ${e.by === me.id ? "disabled" : ""} aria-label="Darüber lachen"></button></section>`).join("")}${isHost() ? `<button class="go" data-a="next">${!last ? "Weiterblättern" : d.c < d.n - 1 ? "Nächste Geschichte" : "Fertig"}</button>` : `<p class="hint">Der Gastgeber blättert um.</p>`}`; }
-    case "kr_r": return `<h2 class="q">Das war doch ganz klar:</h2><h1>${h(d.word)}</h1><canvas id="cv" width="800" height="800" aria-label="Zeichnung"></canvas><p class="lead">${d.right.length ? `Erkannt von ${d.right.map(nm).join(", ")}.` : `Niemand hat es erkannt. ${nm(d.who)} bleibt bitte bei Buchstaben.`}</p>${nextBtn()}`;
+    case "kr_r": return `<h2 class="q">Das war doch ganz klar:</h2><h1>${h(d.word)}</h1><canvas id="cv" width="800" height="800" aria-label="Zeichnung"></canvas><p class="lead">${d.right.length ? `Erkannt von ${d.right.map(nm).join(", ")}.` : `Niemand hat es erkannt. ${nm(d.who)} bleibt bitte bei Buchstaben.`}</p>${kom()}${nextBtn()}`;
     case "score": return `<h1 class="huge">Zwischenstand</h1>${rank()}${knaller()}${nextBtn("Nächstes Spiel")}`;
     case "finale": { const R = V.players.slice().sort((a, b) => b.score - a.score), A = (p) => d.a[p.id]; 
       return `<h2 class="q">Die Show gewinnt</h2><h1 class="huge">${R[0] ? EMO[R[0].em] + " " + h(R[0].name) : ""}!</h1>${rank()}<h1>Preise und Aussichten für 2027</h1><div class="list">${R.filter(A).map((p) => `<div class="label"><b>${EMO[p.em]} ${h(p.name)}: ${h(A(p).a[0])}</b><p>${h(A(p).a[1])}.</p><p class="pro">${h(A(p).p)}</p></div>`).join("")}</div>${knaller()}${isHost() ? `<button class="go" data-a="again">Noch eine Show</button>` : ""}`; }
