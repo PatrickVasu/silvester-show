@@ -98,7 +98,7 @@ const trifft = (tipp, wort) => {
 // ---------------------------------------------------------------- Gastgeber
 const DAUER = { lx_write: 100, lx_vote: 50, satz_write: 130, satz_vote: 50, kr_pick: 45, kr_draw: 90, em_play: 45, po_text: 60, po_draw: 90 };
 const SPIELE = {
-  lexikon: { n: "Lügen-Lexikon", t: "Ein seltsames Wort erscheint, das es wirklich gibt. Erfindet eine Erklärung, die echt klingt. Danach sucht ihr die wahre.", p: "500 Punkte für die Wahrheit, 300 für jeden, der auf dich reinfällt." },
+  lexikon: { n: "Lügen-Lexikon", t: "Legt euch gegenseitig rein! Ihr seht ein seltsames Wort, das es wirklich gibt. Jeder erfindet dazu eine falsche Erklärung. Dann stehen alle Lügen und die Wahrheit durcheinander da, und ihr tippt auf das, was ihr für echt haltet.", b: ["Potschamber", "ein französischer Kartoffelauflauf", "ein Nachttopf"], p: "500 Punkte für die Wahrheit, 300 für jeden, der auf deine Lüge reinfällt." },
   satz: { n: "Satz-Unfall", t: "Jeder schreibt vier Satzteile. Ich würfle alles durcheinander, und ihr wählt den schlimmsten Unfall.", p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
   emoji: { n: "Emoji-Rätsel", t: "Ihr seht ein paar Emojis und tippt, was gemeint ist: ein Film, ein Lied, ein Sprichwort oder ein zusammengesetztes Wort.", p: "Der Schnellste bekommt 500 Punkte, danach wird es immer weniger." },
   post: { n: "Kritzel-Post", t: "Alle schreiben einen verrückten Satz. Der Nächste malt ihn, der Übernächste beschreibt nur das Bild, und so geht es reihum. Am Ende blättern wir durch, was daraus geworden ist.", p: "50 Punkte für jeden, der über deinen Beitrag lacht." },
@@ -265,7 +265,7 @@ const H = {
     if (t === "lx_write") {
       const truth = S.steps[S.i].w[1];
       let o = Object.entries(A).filter(([, x]) => x).map(([by, x]) => ({ by, x }));
-      shuffle(I.luegen).forEach((x) => { if (o.length < 3) o.push({ by: null, x }); });
+      shuffle(I.luegen).forEach((x) => { if (o.length < 3 && !o.some((q) => q.x === x)) o.push({ by: null, x }); });
       o = shuffle([...o, { by: "wahr", x: truth }]);
       S.opts = o; const own = {}; o.forEach((q, i) => { if (q.by && q.by !== "wahr") own[q.by] = i; });
       this.phase("lx_vote", { w: d.w, opts: o.map((q) => q.x), own });
@@ -488,8 +488,8 @@ function screen() {
   }
   switch (t) {
     case "lobby": return lobby();
-    case "intro": { const g = SPIELE[d.g]; return `<div class="mid"><h1 class="huge">${g.n}</h1><p class="lead">${g.t}</p><p class="pts">${g.p}</p>${knaller()}${nextBtn("Los geht’s")}</div>`; }
-    case "lx_write": return `<h2 class="q">Was ist das?</h2><h1 class="huge">${h(d.w)}</h1><label for="tx">Deine erfundene Erklärung</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="z. B. ein Tanz, den man nur mit Gummistiefeln aufführt"></textarea><button class="go" data-a="lie">Lüge abgeben</button>`;
+    case "intro": { const g = SPIELE[d.g]; return `<div class="mid"><h1 class="huge">${g.n}</h1><p class="lead">${g.t}</p>${g.b ? `<div class="label"><b>Beispiel: ${g.b[0]}</b><p>Deine Lüge: „${g.b[1]}“</p><p>Die Wahrheit: ${g.b[2]}</p></div>` : ""}<p class="pts">${g.p}</p>${knaller()}${nextBtn("Los geht’s")}</div>`; }
+    case "lx_write": return `<h2 class="q">Leg die anderen rein! Erfinde, was das sein könnte:</h2><h1 class="huge">${h(d.w)}</h1><label for="tx">Deine Lüge</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="z. B. ein Tanz, den man nur mit Gummistiefeln aufführt"></textarea><button class="soft" data-a="idee">🎲 Lüge würfeln</button><button class="go" data-a="lie">Lüge abgeben</button>`;
     case "lx_vote": return `<h2 class="q">Was ist wirklich</h2><h1>${h(d.w)}?</h1><div class="list">${d.opts.map((o, i) => `<button class="label" data-a="act" data-n="${i}" ${d.own[id] === i ? "disabled" : ""}>${h(o)}${d.own[id] === i ? "<small>Deine eigene Lüge</small>" : ""}</button>`).join("")}</div>`;
     case "lx_r": return `<h2 class="q">Die Wahrheit über</h2><h1>${h(d.w)}</h1><div class="list">${d.res.map((r) => `<div class="label ${r.by === "wahr" ? "gold" : ""}"><b>${r.by === "wahr" ? "Das stimmt wirklich" : r.by ? `Gelogen von ${nm(r.by)}` : "Gelogen von Horst Knaller"}</b><p>${h(r.x)}</p>${r.v.length ? `<div class="chips">${r.v.map((x) => chip(P(x))).join("")}</div>` : `<small>Darauf fiel niemand rein.</small>`}</div>`.replace("Darauf fiel niemand rein.", r.by === "wahr" ? "Das wusste niemand. Bravo." : "Darauf fiel niemand rein.")).join("")}</div>${nextBtn()}`;
     case "satz_write": return `<h1>Schreib vier Satzteile</h1><p class="sub">Sie landen in verschiedenen Sätzen.</p>${I.satzFelder.map((f, i) => `<label for="s${i}">${f.f}</label><input id="s${i}" class="sz" maxlength="45" autocomplete="off" placeholder="${f.b}" ${i ? "" : "data-focus"}>`).join("")}<button class="go" data-a="satz">Abgeben</button>`;
@@ -584,7 +584,7 @@ const A = {
   skip() { H.advance(); },
   act(b) { act(b.dataset.n != null ? +b.dataset.n : b.dataset.v); },
   neu() { if (role === "host") H.act(me.id, V.k, "*neu*"); else send({ t: "act", id: me.id, k: V.k, a: "*neu*" }); },
-  idee() { const x = pick(I.ideen); $("#tx").value = x; draft.x = x; },
+  idee() { const x = pick((V.type === "lx_write" ? I.luegen : I.ideen).filter((q) => q !== $("#tx").value)); $("#tx").value = x; draft.x = x; },
   bild() { const x = sauber(Ink.st); if (!x.length) return toast("Mal erst etwas!"); act(x); },
   lach(b) { const n = +b.dataset.n; if (role === "host") H.act(me.id, V.k, n); else send({ t: "act", id: me.id, k: V.k, a: n }); },
   lie() { const x = clean($("#tx").value); if (!x) return $("#tx").focus(); act(x); },

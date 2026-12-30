@@ -15,7 +15,6 @@ window.INHALT = {
     ["Kurzwildbret", "die Hoden eines Hirsches in der Jägersprache"],
     ["Pürzel", "der Schwanz eines Wildschweins"],
     ["Bärendreck", "Lakritz"],
-    ["Potschamber", "ein Nachttopf"],
     ["Kaltmamsell", "eine Angestellte, die im Gasthaus kalte Speisen anrichtet"],
     ["Hosenlupf", "ein Schweizer Ringkampf"],
     ["Besanschot an", "ein Kommando auf Segelschiffen, nach dem es Schnaps gibt"],
@@ -30,14 +29,32 @@ window.INHALT = {
     ["Taubenschwänzchen", "ein Schmetterling, der wie ein Kolibri vor Blüten schwebt"],
     ["Pomadenhengst", "ein eitler, geschniegelter Mann"]
   ],
-  // Reserve, falls jemand nichts tippt
+  // Für den Würfel-Knopf und als Reserve, falls jemand nichts tippt
   luegen: [
     "ein Tanz, der in drei Bundesländern verboten ist",
     "ein Beruf, den man nur im Sitzen ausüben darf",
     "das Geräusch, das ein Sofa macht, wenn Opa aufsteht",
-    "ein Werkzeug zum Entkernen von Verwandten",
-    "eine Käsesorte, die einen eigenen Anwalt hat",
-    "ein mittelalterliches Mittel gegen Besuch"
+    "ein Werkzeug zum Entkernen von Kirschen",
+    "eine Käsesorte, die nur bei Vollmond reift",
+    "ein altes Hausmittel gegen unangemeldeten Besuch",
+    "ein Kartenspiel, bei dem der Verlierer spülen muss",
+    "ein Knoten, mit dem früher Kühe angebunden wurden",
+    "ein schwäbisches Gebäck mit Speck",
+    "eine Kopfbedeckung für Imker",
+    "der Lehrling eines Schornsteinfegers",
+    "ein sehr kurzer Mittagsschlaf",
+    "eine Krankheit, die nur Zimmerpflanzen bekommen",
+    "ein Schimpfwort unter Bäckern",
+    "der letzte Rest in der Ketchupflasche",
+    "eine Unterhose mit Knopfleiste",
+    "ein Brauch, bei dem die Braut eine Ziege fangen muss",
+    "ein Musikinstrument aus einer Gießkanne",
+    "ein Fisch, der rückwärts schwimmt",
+    "ein Trinkspiel aus dem Erzgebirge",
+    "ein Möbelstück, auf dem nie jemand sitzen darf",
+    "ein Hustenbonbon mit Zwiebelgeschmack",
+    "jemand, der beim Kegeln betrügt",
+    "ein Pilz, der nach Socken riecht"
   ],
   satzFelder: [
     { f: "Wer?", b: "z. B. Tante Inge" },
