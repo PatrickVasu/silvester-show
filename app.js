@@ -107,11 +107,11 @@ const wuerfelLuegen = (wort) => { const w = I.lexikon.find((x) => x[0] === wort)
 // ---------------------------------------------------------------- Gastgeber
 const DAUER = { lx_write: 100, lx_vote: 50, satz_write: 130, satz_vote: 50, kr_pick: 45, kr_draw: 90, em_play: 45, po_text: 60, po_draw: 90 };
 const SPIELE = {
-  lexikon: { n: "Lügen-Lexikon", t: "Legt euch gegenseitig rein! Ihr seht ein seltsames Wort, das es wirklich gibt. Jeder erfindet dazu eine falsche Erklärung. Dann stehen alle Lügen und die Wahrheit durcheinander da, und ihr tippt auf das, was ihr für echt haltet.", b: ["Potschamber", "ein französischer Kartoffelauflauf", "ein Nachttopf"], p: "500 Punkte für die Wahrheit, 300 für jeden, der auf deine Lüge reinfällt." },
-  satz: { n: "Satz-Unfall", t: "Jeder schreibt vier Satzteile. Ich würfle alles durcheinander, und ihr wählt den schlimmsten Unfall.", p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
-  emoji: { n: "Emoji-Rätsel", t: "Ihr seht ein paar Emojis und tippt, was gemeint ist: ein Film, ein Lied, ein Sprichwort oder ein zusammengesetztes Wort.", p: "Der Schnellste bekommt 500 Punkte, danach wird es immer weniger." },
-  post: { n: "Kritzel-Post", t: "Alle schreiben einen verrückten Satz. Der Nächste malt ihn, der Übernächste beschreibt nur das Bild, und so geht es reihum. Am Ende blättern wir durch, was daraus geworden ist.", p: "50 Punkte für jeden, der über deinen Beitrag lacht." },
-  kritzel: { n: "Kritzel-Katastrophe", t: "Eine Person malt etwas Absurdes, alle anderen tippen, was es sein soll, und zwar möglichst im genauen Wortlaut. Buchstaben malen gilt nicht.", p: "Je schneller geraten, desto mehr Punkte. Auch fürs Malen gibt es welche." }
+  lexikon: { n: "Lügen-Lexikon", s: ["Ihr seht ein seltsames Wort, das es wirklich gibt.", "Jeder erfindet eine falsche Erklärung und will die anderen damit reinlegen.", "Alle Lügen und die Wahrheit stehen durcheinander da. Tippt auf die, die ihr für echt haltet."], b: ["Potschamber", "ein französischer Kartoffelauflauf", "ein Nachttopf"], p: "500 Punkte für die Wahrheit, 300 für jeden, der auf deine Lüge reinfällt." },
+  emoji: { n: "Emoji-Rätsel", s: ["Ihr seht ein paar Emojis.", "Überlegt, was gemeint ist: ein Film, ein Lied, ein Sprichwort oder ein zusammengesetztes Wort.", "Tippt die Lösung ein. Ihr dürft so oft raten, wie ihr wollt."], p: "Der Schnellste bekommt 500 Punkte, danach wird es immer weniger." },
+  satz: { n: "Satz-Unfall", s: ["Jeder schreibt vier Satzteile: wer, macht was, wen oder was, wo oder wann.", "Das Spiel würfelt die Teile von allen durcheinander.", "Ihr wählt den Satz, der am schlimmsten verunglückt ist."], p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
+  kritzel: { n: "Kritzel-Katastrophe", s: ["Einer sucht sich einen Begriff aus und malt ihn auf dem Handy.", "Alle anderen sehen live zu und tippen, was es sein soll.", "Es muss fast der genaue Wortlaut sein. Beim Malen sind Buchstaben verboten."], p: "Je schneller geraten, desto mehr Punkte. Auch fürs Malen gibt es welche." },
+  post: { n: "Kritzel-Post", s: ["Jeder schreibt einen verrückten Satz.", "Der Nächste malt ihn. Der Übernächste sieht nur das Bild und beschreibt es. So geht es reihum.", "Am Ende blättern wir durch, was aus den Sätzen geworden ist. Tippt auf 😂, wenn ihr lachen müsst."], p: "50 Punkte für jeden, der über deinen Beitrag lacht." }
 };
 const line = (k) => { const ps = S.players; return pick(I.knaller[k]).replace("{n}", ps.length ? pick(ps).name : "Horst"); };
 
@@ -179,7 +179,7 @@ const H = {
   },
   start() {
     const L = { kurz: [2, 1, 3, 4], normal: [3, 2, 5, 6], lang: [5, 3, 8, 10] }[S.len];
-    const st = [];
+    const st = [{ s: "hallo" }];
     for (const g of S.games) {
       st.push({ s: "intro", g });
       if (g === "lexikon") this.draw("lexikon", I.lexikon, L[0], (x) => x[0]).forEach((w) => st.push({ s: "lexikon", w }));
@@ -200,7 +200,8 @@ const H = {
     S.i++; S.gain = {}; S.paused = false;
     const s = S.steps[S.i];
     if (!s) return;
-    if (s.s === "intro") { S.say = line(s.g); this.phase("intro", { g: s.g }); }
+    if (s.s === "hallo") { S.say = line("hallo"); this.phase("hallo", { host: me.id }); }
+    else if (s.s === "intro") { S.say = line(s.g); this.phase("intro", { g: s.g }); }
     else if (s.s === "score") { S.say = line("score"); this.phase("score", {}); }
     else if (s.s === "finale") this.finale();
     else if (s.s === "lexikon") this.phase("lx_write", { w: s.w[0] });
@@ -218,7 +219,7 @@ const H = {
       S.offered = [];
       this.phase("kr_pick", { who: p.id, opts: this.words() }, [p.id]);
     }
-    if (S.voice && ["intro", "score", "finale"].includes(s.s)) speak(S.say);
+    if (S.voice && ["hallo", "intro", "score", "finale"].includes(s.s)) speak(S.say);
   },
   // Aus jeder Gruppe ein Begriff; schon gemalte und gerade abgelehnte kommen nicht wieder
   words() {
@@ -443,6 +444,7 @@ const nm = (id) => h(P(id).name);
 const chip = (p, x = "") => `<span class="chip ${x}"><i>${EMO[p.em] || "🦄"}</i>${h(p.name)}</span>`;
 const isHost = () => role === "host" || role === "pass";
 const knaller = () => `<figure class="knaller"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="#FFD9B0"/><path d="M9 30C8 10 26 4 34 7c14-3 24 9 21 23-5-3-8-9-9-13-9 6-24 4-30 1-2 4-4 9-7 12Z" fill="#5A2A12"/><circle cx="24" cy="33" r="3" fill="#10261E"/><circle cx="41" cy="33" r="3" fill="#10261E"/><path d="M18 43c5-5 11-4 14-1 3-3 9-4 14 1-5 4-11 3-14 0-3 3-9 4-14 0Z" fill="#5A2A12"/><path d="m32 57-11-6v13l11-5 11 5V51Z" fill="#E8347A"/></svg><figcaption>${h(V.say)}</figcaption></figure>`;
+const schritte = (l) => `<ol class="schritte">${l.map((x) => `<li>${x}</li>`).join("")}</ol>`;
 const nextBtn = (t = "Weiter") => isHost() ? `<button class="go" data-a="next">${t}</button>` : `<p class="hint">Weiter geht es, wenn der Gastgeber tippt.</p>`;
 
 function key() {
@@ -506,7 +508,9 @@ function screen() {
   }
   switch (t) {
     case "lobby": return lobby();
-    case "intro": { const g = SPIELE[d.g]; return `<div class="mid"><h1 class="huge">${g.n}</h1><p class="lead">${g.t}</p>${g.b ? `<div class="label"><b>Beispiel: ${g.b[0]}</b><p>Deine Lüge: „${g.b[1]}“</p><p>Die Wahrheit: ${g.b[2]}</p></div>` : ""}<p class="pts">${g.p}</p>${knaller()}${nextBtn("Los geht’s")}</div>`; }
+    case "hallo": { const g = V.players.find((p) => p.id === d.host), namen = V.games.map((x) => SPIELE[x].n);
+      return `<div class="mid"><h1 class="huge">So läuft’s</h1>${schritte(role === "pass" ? ["Ihr reicht ein Handy herum. Oben steht immer, wer dran ist.", "Wer dran ist, tippt heimlich. Alle anderen gucken weg.", "Die Auflösung lest ihr zusammen. Dafür gibt es Punkte."] : ["Jeder spielt an seinem eigenen Handy. Was zu tun ist, steht immer auf dem Bildschirm.", "Oben brennt eine Wunderkerze ab. So lange habt ihr Zeit.", `${isHost() ? "Du bist Gastgeber und tippst" : `${g ? h(g.name) : "Der Gastgeber"} tippt`} auf Weiter. Alle anderen müssen dafür nichts tun.`, "Seite aus Versehen zu? Einfach den Link wieder öffnen, eure Punkte bleiben da."])}<div class="label"><b>${namen.length === 1 ? "Heute im Programm" : `${namen.length} Spiele und ein Finale`}</b><p>${namen.join(", ")}</p></div>${knaller()}${nextBtn("Verstanden, los!")}</div>`; }
+    case "intro": { const g = SPIELE[d.g]; return `<div class="mid"><h1 class="huge">${g.n}</h1>${schritte(g.s)}${g.b ? `<div class="label"><b>Beispiel: ${g.b[0]}</b><p>Deine Lüge: „${g.b[1]}“</p><p>Die Wahrheit: ${g.b[2]}</p></div>` : ""}<p class="pts">${g.p}</p>${knaller()}${nextBtn("Los geht’s")}</div>`; }
     case "lx_write": return `<h2 class="q">Leg die anderen rein! Erfinde, was das sein könnte:</h2><h1 class="huge">${h(d.w)}</h1>${draft.wahr ? `<p class="label pink" role="alert"><b>Pssst, das stimmt wirklich!</b> Verrate nichts und erfinde etwas Falsches.</p>` : ""}<label for="tx">Deine Lüge</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="z. B. ein Tanz, den man nur mit Gummistiefeln aufführt">${h(draft.x || "")}</textarea><button class="soft" data-a="idee">🎲 Lüge würfeln</button><button class="go" data-a="lie">Lüge abgeben</button>`;
     case "lx_vote": return `<h2 class="q">Was ist wirklich</h2><h1>${h(d.w)}?</h1><div class="list">${d.opts.map((o, i) => `<button class="label" data-a="act" data-n="${i}" ${d.own[id] === i ? "disabled" : ""}>${h(o)}${d.own[id] === i ? "<small>Deine eigene Lüge</small>" : ""}</button>`).join("")}</div>`;
     case "lx_r": return `<h2 class="q">Die Wahrheit über</h2><h1>${h(d.w)}</h1><div class="list">${d.res.map((r, i) => `<div class="label ${r.by === "wahr" || r.ok ? "gold" : ""}"><b>${r.by === "wahr" ? "Das stimmt wirklich" : r.ok ? `Stimmt auch, von ${nm(r.by)}` : r.by ? `Gelogen von ${nm(r.by)}` : "Gelogen von Horst Knaller"}</b><p>${h(r.x)}</p>${r.v.length ? `<div class="chips">${r.v.map((x) => chip(P(x))).join("")}</div>${isHost() && r.by && r.by !== "wahr" && !r.ok ? `<button class="soft auch" data-a="auch" data-n="${i}">Stimmt auch!</button>` : ""}` : `<small>Darauf fiel niemand rein.</small>`}</div>`.replace("Darauf fiel niemand rein.", r.by === "wahr" ? "Das wusste niemand. Bravo." : "Darauf fiel niemand rein.")).join("")}</div>${nextBtn()}`;
@@ -613,7 +617,7 @@ const A = {
   undo() { Ink.st.pop(); Ink.paint(); Ink.all(); }, clr() { Ink.st = []; Ink.paint(); Ink.all(); },
   again() { S.steps = null; S.gain = {}; S.say = line("lobby"); H.phase("lobby", {}); },
   unpause() { H.pause(false); }, partyoff() { partyOff = true; party = 0; overlay(); if (role === "host") H.pause(false); },
-  menu() { $("#dlg").innerHTML = `<h2>Menü</h2>${isHost() ? `${S.ph.type !== "lobby" ? `<button class="soft" data-a="mpause">Pause machen</button>${S.steps && S.i < S.steps.length - 1 ? `<button class="soft" data-a="mskip">Zum nächsten Spiel springen</button>` : ""}` : ""}<button class="soft" data-a="mend">Runde für alle beenden</button>` : `<button class="soft" data-a="mleave">Runde verlassen</button>`}<button class="go" data-a="mclose">Zurück zum Spiel</button>`; $("#dlg").showModal(); },
+  menu() { $("#dlg").innerHTML = `<h2>Menü</h2>${isHost() ? `${S.ph.type !== "lobby" ? `<button class="soft" data-a="mpause">Pause machen</button>${S.steps && S.i > 0 && S.i < S.steps.length - 1 ? `<button class="soft" data-a="mskip">Zum nächsten Spiel springen</button>` : ""}` : ""}<button class="soft" data-a="mend">Runde für alle beenden</button>` : `<button class="soft" data-a="mleave">Runde verlassen</button>`}<button class="go" data-a="mclose">Zurück zum Spiel</button>`; $("#dlg").showModal(); },
   mclose() { $("#dlg").close(); }, mpause() { $("#dlg").close(); H.pause(true); },
   mskip() { $("#dlg").close(); let i = S.i + 1; while (i < S.steps.length && !["score", "finale"].includes(S.steps[i].s)) i++; S.i = i - 1; H.next(); },
   mend() { $("#dlg").close(); H.finish(); }, mleave() { $("#dlg").close(); send({ t: "bye", id: me.id }); setTimeout(() => toHome(), 150); }

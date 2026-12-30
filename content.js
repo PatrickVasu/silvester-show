@@ -357,6 +357,7 @@ window.INHALT = {
   // Sprüche von Moderator Horst Knaller. {n} = zufälliger Name
   knaller: {
     lobby: ["Kommt rein, setzt euch, zieht die Schuhe aus. Nein, {n}, du nicht.", "Guten Abend! Ich bin Horst Knaller, und ich werde pro Lacher bezahlt. Also strengt euch an."],
+    hallo: ["Lest das kurz durch. Ich frage das später ab. Vor allem dich, {n}.", "Die Regeln sind so einfach, dass sogar ich sie nach dem dritten Sekt noch erklären kann."],
     lexikon: ["Lügen haben kurze Beine. {n} kommt also bestens klar.", "Heute dürft ihr endlich ganz offiziell Unsinn erzählen. Manche üben ja schon das ganze Jahr."],
     satz: ["Vier Zettel, kein Plan, null Verantwortung. Wie im Bundestag, nur mit Sekt.", "Keine Sorge, {n}, hier fällt es nicht auf, wenn du keinen Zusammenhang herstellst."],
     kritzel: ["Kunst kommt von Können. Deshalb heißt das hier Kritzel-Katastrophe.", "{n} hat in der Schule beim Malen immer die Fenster offen gehabt. Aus Sicherheitsgründen."],
