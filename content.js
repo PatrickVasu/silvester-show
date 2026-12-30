@@ -214,14 +214,14 @@ window.INHALT = {
     ],
     "Schlagzeile": [
       "{0N} {wo} beim {1} erwischt! {2N} {2:steht|stehen} unter Schock.",
-      "Polizei ratlos: {0N} {0:flieht|fliehen} nach stundenlangem {1} mit {2D} und {0:versteckt|verstecken} sich {wo}.",
+      "Die Polizei ist ratlos! {0N} {0:flieht|fliehen} nach stundenlangem {1} mit {2D} und {0:versteckt|verstecken} sich {wo}.",
       "Liebes-Sensation! {0N} und {2N} haben sich {wo} beim {1} verlobt.",
       "Weltrekord im {1}! {0N} {0:feiert|feiern} {wo}, nur {2N} {2:hat|haben} es nicht überlebt.",
-      "Nach heimlichem {1} {wo}: {0N} {0:liegt|liegen} im Krankenhaus, und {2N} {2:schweigt|schweigen} eisern.",
+      "Nach heimlichem {1} {wo} {0:liegt|liegen} {0N} im Krankenhaus, und {2N} {2:schweigt|schweigen} eisern.",
       "{1} ab sofort verboten! {0N} {0:demonstriert|demonstrieren} {wo} und {0:hält|halten} dabei {2A} in die Höhe.",
       "Ärzte warnen vor {1}! Erst {0:wurde|wurden} {0N} {wo} ganz grün, dann {2:explodierte|explodierten} {2N}.",
       "Skandal-Video aufgetaucht! Es zeigt {0A} {wo} beim {1}, und {2N} {2:schaut|schauen} einfach zu.",
-      "Neuer Trend: {1} ohne Hose! {0N} {0:ist|sind} {wo} schon dabei, {2N} {2:weigert|weigern} sich noch.",
+      "{1} ohne Hose ist der neue Trend! {0N} {0:ist|sind} {wo} schon dabei, {2N} {2:weigert|weigern} sich noch.",
       "Wunder {wo}! Nach dem {1} {0:ist|sind} {0N} plötzlich zehn Jahre jünger, und {2N} {2:ist|sind} schwanger."
     ],
     "Kleinanzeige": [
@@ -235,7 +235,7 @@ window.INHALT = {
       "Achtung, eine Durchsage! {0N} {0:möchte|möchten} bitte sofort {2A} abholen. Außerdem ist {1} {wo} ab sofort verboten.",
       "Liebe Gäste, wir suchen {0A}. {0:Wurde|Wurden} zuletzt {wo} beim {1} gesehen und {0:trägt|tragen} nichts außer {2D}.",
       "Verehrte Fahrgäste, die Weiterfahrt verzögert sich, weil {0N} {wo} unbedingt noch {inf} {0:muss|müssen}. Als Entschädigung bekommt jeder {2A}.",
-      "Eine Bitte an alle: {0N} {0:hat|haben} sich {wo} mit {2D} eingeschlossen. Bitte nicht stören, es geht ums {1}."
+      "Bitte nicht stören! {0N} {0:hat|haben} sich {wo} mit {2D} eingeschlossen, denn es geht ums {1}."
     ],
     "Polizeibericht": [
       "In der Nacht {0:wurde|wurden} {0N} {wo} beim {1} festgenommen. Als Tatwaffe {2:diente|dienten} {2N}.",
