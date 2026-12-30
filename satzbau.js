@@ -8,10 +8,11 @@ let G = null;
 function genus(wort) { // m, f, n, p (Mehrzahl), w/v (männlich mit -en/-n) oder null
   if (!G) { if (!window.GENUS) return null; G = new Map(); for (const [g, l] of Object.entries(window.GENUS)) for (const x of l.split(" ")) G.set(x, g); }
   const x = wort.toLowerCase().split("-").pop(); if (G.has(x)) return G.get(x);
+  let i = 2; // zusammengesetzte Wörter: das längste bekannte Ende zählt
+  for (; i <= x.length - 5; i++) { const g = G.get(x.slice(i)); if (g) return g; }
   if (/(chen|lein)$/.test(x) && x.length > 6) return "n";
-  if (/(ung|heit|keit|schaft|erei)$/.test(x) && x.length > 6) return "f";
-  for (let i = 2; i <= x.length - 3; i++) { const g = G.get(x.slice(i)); if (g) return g; }
-  return null;
+  for (; i <= x.length - 3; i++) { const g = G.get(x.slice(i)); if (g) return g; }
+  return /(ung|heit|keit|schaft|erei)$/.test(x) && x.length > 6 ? "f" : null;
 }
 const VOR = menge("adam alex alexander alina amelie andrea andreas anja anna anne annette anton antje astrid axel barbara beate ben benjamin bernd bernhard bettina birgit bjoern björn brigitte bruno carina carla carlo carmen carsten chris christa christel christian christiane christina christine christoph claudia clara conny cornelia dagmar daniel daniela david dennis detlef dieter dirk doris eberhard edith elena elfriede elias elisabeth elke ella emil emma emily erich erik erika erna ernst erwin eva fabian felix ferdinand finn florian frank franz franziska frida friedrich fritz gabi gabriele georg gerd gerda gerhard gertrud gisela greta gudrun guido günter günther hanna hannah hannelore hans harald hartmut heide heidi heike heiko heiner heinrich heinz helga helmut herbert hermann hilde holger horst hubert ida ilse ina inge ingo ingrid irene iris isabel jakob jan jana janina jasmin jens jennifer jenny jessica joachim jochen johanna johannes jonas jörg josef judith julia julian jürgen jutta kai karin karl karla katharina kathrin katja katrin kerstin kevin kim klara klaus konrad kurt lara lars laura lea lena leo leon leonie lena lina linda lisa lothar louis luca lucas luis luisa lukas lutz manfred manuel manuela marc marcel marco marcus margarete margot maria marianne marie marina mario marion mark markus marlene martha martin martina mathias matthias max maximilian melanie mia michael michaela mike mila monika moritz nadine nadja natalie nele nicole nico niko nils nina noah norbert olaf oliver oskar ottmar otto patrick patricia paul paula peggy peter petra philipp pia rainer ralf ramona reiner reinhard renate rené richard rita robert robin roland rolf roman ronny rosi rudi rudolf ruth sabine sabrina sandra sarah sascha sebastian siegfried sigrid silke silvia simon simone sina sofia sonja sophie stefan stefanie steffen stephan susanne sven sylvia tamara tanja theo theresa thomas thorsten tim timo tina tobias tom torsten udo ulf uli ulrich ulrike ursula ute uwe vanessa vera veronika viktor viktoria volker walter waltraud werner wilhelm willi wolf wolfgang yvonne");
 const TITEL = menge("tante onkel oma opa herr frau papa mama mutti vati omi opi cousin cousine doktor dr könig königin bruder schwester schwager baron graf kapitän meister horst");
@@ -123,5 +124,12 @@ function fuelle(vorlage, roh, namen = []) {
     return A + w + Z;
   });
 }
-return { fuelle, grundform, genus };
+// ---- Karten der Schwarzen Lücke: „ein Sarg| mit Getränkehalter“. Vor dem Strich wird gebeugt, „=“ am Anfang heißt: nie beugen
+function karte(k, K = "N") {
+  if (k[0] === "=") return k.slice(1);
+  const [kopf, rest = ""] = k.split("|"), komma = kopf.endsWith(","), o = np(komma ? kopf.slice(0, -1) : kopf); delete o.name;
+  return beuge(o, K) + (komma ? "," : "") + rest;
+}
+const luecke = (satz, k) => satz.replace(/\{([NAD])\}/, (_, K, pos) => { const w = karte(k, K), nach = satz.slice(pos + 3); return A + (!pos ? gross(w) : w) + Z + (k.includes(",|") && /^ /.test(nach) ? "," : ""); });
+return { fuelle, grundform, genus, karte, luecke };
 })();
