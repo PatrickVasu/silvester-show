@@ -102,7 +102,7 @@ const fett = (x) => h(x).replace(/\u0001/g, "<b>").replace(/\u0002/g, "</b>").re
 const DAUER = { er_write: 110, ge_write: 80, ge_tipp: 100, kl_write: 80, lu_play: 60, lu_vote: 60, satz_write: 130, satz_vote: 50, kr_pick: 45, kr_draw: 90, em_play: 45, po_text: 60, po_draw: 90 };
 const SPIELE = {
   emoji: { n: "Emoji-Rätsel", s: ["Ihr seht ein paar Emojis.", "Überlegt, was gemeint ist: ein Film, ein Lied, ein Sprichwort oder ein zusammengesetztes Wort.", "Tippt die Lösung ein. Ihr dürft so oft raten, wie ihr wollt."], p: "Der Schnellste bekommt 500 Punkte, danach wird es immer weniger." },
-  satz: { n: "Satz-Unfall", s: ["Jeder tippt vier Dinge ein: eine Person, eine Tätigkeit, ein Ding und einen Ort. Gefragt wird jede Runde etwas anderes.", "Das Spiel würfelt alles durcheinander und baut daraus Sätze, Schlagzeilen, Kleinanzeigen und mehr.", "Ihr wählt den Text, der am schlimmsten verunglückt ist."], p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
+  satz: { n: "Satz-Unfall", s: ["Jeder tippt vier Dinge ein. Gefragt wird jede Runde etwas anderes, mal ein Körperteil und ein Getränk, mal ein Kosename oder eine Ausrede.", "Das Spiel würfelt alles durcheinander und baut daraus Sätze, Schlagzeilen, Kleinanzeigen und mehr.", "Ihr wählt den Text, der am schlimmsten verunglückt ist."], p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
   erf: { n: "Miese Erfindungen", s: ["Ihr seht ein Problem, das dringend gelöst werden muss.", "Jeder erfindet ein Produkt dagegen, mit Namen und Werbespruch. Je bescheuerter, desto besser.", "Alle wählen anonym die Erfindung, die sie sofort kaufen würden. Dann kommt raus, wer dahintersteckt."], p: "200 Punkte für jede Stimme, die deine Erfindung bekommt." },
   wer: { n: "Wer hat’s gesagt?", s: ["Alle beantworten heimlich dieselbe persönliche Frage. Ehrlich oder frech, das bleibt euch überlassen.", "Ihr seht alle Antworten ohne Namen und ratet, von wem welche ist.", "Danach wird einer nach dem anderen enttarnt."], p: "100 Punkte für jeden richtigen Tipp, 50 für jeden, der dich nicht erkennt." },
   klug: { n: "Klugscheißer-Quiz", s: ["Ihr seht eine kuriose Frage, auf die es wirklich eine Antwort gibt.", "Die richtige interessiert niemanden. Schreibt die witzigste, frechste oder böseste, die euch einfällt.", "Alle wählen ihren Liebling. Danach kommt raus, wer es war und wie es wirklich ist."], p: "200 Punkte für jede Stimme, die deine Antwort bekommt." },
@@ -252,6 +252,8 @@ const Kom = {
   los(k) { if (k && S.voice) Horst.spiel([k]); },
 };
 
+const GRUND = ["wer", "tun", "ding", "ort"], artenVon = (m) => (window.MISCHUNGEN[m] || { k: GRUND }).k;
+const satzReserve = (t) => GRUND.includes(t) ? I.satzReserve[GRUND.indexOf(t)] : window.KATEGORIEN[t].r;
 const H = {
   create(mode) {
     const A = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -427,8 +429,13 @@ const H = {
     const open = S.active.filter((id) => { const p = this.P(id); return p && this.on(p) && !S.done.includes(id); });
     if (!open.length) { clearTimeout(this.c); const k = S.ph.k; this.c = setTimeout(() => { if (S && S.ph.k === k) { if (/_vote$|_tipp$/.test(S.ph.type) && Horst.redet()) this.check(); else this.advance(); } }, 500); }
   },
-  fragen() { // jede Runde vier andere Zutaten, die Klassiker sind auch mal dabei
-    return I.satzFelder.map((f, i) => { const x = this.draw("feld" + i, [f, ...I.satzVarianten[i]], 1, (y) => y.f)[0]; return { f: x.f, b: x.b.length > 29 ? x.b.split(" oder ")[0] : x.b }; });
+  fragen() { // jede Runde eine andere Mischung aus Kategorien; -1 ist die klassische mit Person, Tätigkeit, Ding und Ort
+    S.mix = this.draw("mix", [-1, ...window.MISCHUNGEN.map((_, i) => i)], 1)[0];
+    return artenVon(S.mix).map((t) => {
+      const i = GRUND.indexOf(t); if (i < 0) { const K = window.KATEGORIEN[t]; return { t, f: pick(K.f), b: "z. B. " + pick(K.b) }; }
+      const ohne = artenVon(S.mix).includes("beruf") ? /Beruf|Büro/ : /^$/, x = this.draw("feld" + i, [I.satzFelder[i], ...I.satzVarianten[i]].filter((y) => !ohne.test(y.f)), 1, (y) => y.f)[0];
+      return { t, f: x.f, b: x.b.length > 29 ? x.b.split(" oder ")[0] : x.b };
+    });
   },
   arten(n) { // normale Sätze und andere Textsorten im Wechsel, die anderen reihum
     const andere = Object.keys(I.textsorten).filter((x) => x !== "Satz"), out = []; let satz = rnd(2);
@@ -462,15 +469,16 @@ const H = {
     } else if (t === "lu_r" && !d.auf) { // erst jetzt kommt raus, wer es war
       d.auf = 1; d.res.forEach((q) => q.by && q.v.length && this.give(q.by, q.v.length * 200)); d.kom = S.kom || null; this.sync(); if (Horst.an() && d.wahr) Horst.lies(["Und so ist es wirklich: " + d.wahr]); else Kom.los(d.kom);
     } else if (t === "satz_write") {
-      const ids = shuffle(Object.keys(A)), n = Math.min(6, Math.max(3, ids.length));
+      const ids = shuffle(Object.keys(A)), n = Math.min(6, Math.max(3, ids.length)), typ = artenVon(S.mix), M = window.MISCHUNGEN[S.mix], wer = S.players.map((p) => p.name);
       const cols = [0, 1, 2, 3].map((f) => {
-        const c = ids.map((id) => ({ by: id, x: A[id][f] })).filter((q) => q.x), r = shuffle(I.satzReserve[f]);
+        const c = ids.map((id) => ({ by: id, x: A[id][f] })).filter((q) => q.x), r = shuffle(satzReserve(typ[f]));
         const sh = c.length ? f % c.length : 0, rot = c.slice(sh).concat(c.slice(0, sh));
         while (rot.length < n) rot.push({ by: null, x: r[rot.length % r.length] });
         return rot;
       });
       S.satz = Array.from({ length: n }, (_, i) => cols.map((c) => c[i]));
-      S.zeilen = this.arten(n).map((art, i) => [art, window.Satzbau.fuelle(this.draw("art" + art, I.textsorten[art], 1)[0], S.satz[i].map((q) => q.x), S.players.map((p) => p.name))]);
+      const L = M ? this.draw("mix" + S.mix, M.v, n, (y) => y[1]) : this.arten(n).map((art) => [art, this.draw("art" + art, I.textsorten[art], 1)[0]]);
+      S.zeilen = L.map(([art, v], i) => [art, window.Satzbau.fuelle(v, S.satz[i].map((q) => q.x), wer, typ)]);
       this.phase("satz_vote", { s: S.zeilen });
     } else if (t === "satz_vote") {
       const res = S.satz.map((s, i) => ({ s: S.zeilen[i], by: s.map((q) => q.by), v: 0 }));
@@ -555,7 +563,7 @@ const Bots = {
       else if (t === "ge_tipp") a = S.opts.map(() => pick(S.players).id);
       else if (t === "kl_write") a = pick(I.ausreden.filter((x) => !Object.values(S.acts).includes(x)));
       else if (t === "lu_vote") a = pick(S.opts.map((q, i) => q.by === id ? -1 : i).filter((i) => i >= 0));
-      else if (t === "satz_write") a = I.satzReserve.map((L, f) => pick(L.filter((x) => !Object.values(S.acts).some((y) => y[f] === x))));
+      else if (t === "satz_write") a = artenVon(S.mix).map((t, f) => pick(satzReserve(t).filter((x) => !Object.values(S.acts).some((y) => y[f] === x))));
       else if (t === "satz_vote") a = rnd(d.s.length);
       else if (t === "kr_pick") a = pick(d.opts).w;
       else if (t === "po_text") a = d.step ? pick(["Ein Strichmännchen mit Problemen", "Opa nach dem dritten Raclette", "Jemand sucht die Fernbedienung", "Ein sehr trauriger Yogakurs", "Der Nachbar ohne Hose"]) : pick(I.ideen);
@@ -749,7 +757,7 @@ function screen() {
     case "lu_vote": return `${d.f ? `<h2 class="q">${d.erf ? "Welche Erfindung kaufst du sofort?" : "Welche Antwort ist die beste?"}</h2><h1>${h(d.f)}</h1>` : `<h1>Welcher Satz ist der böseste?</h1>`}<div class="list">${d.opts.map((o, i) => mt(o, `<button class="label" data-a="act" data-n="${i}" ${d.own[id] === i ? "disabled" : ""}>${fett(o)}${d.own[id] === i ? `<small>${d.erf ? "Deine eigene Erfindung" : d.f ? "Deine eigene Antwort" : "Deine eigene Karte"}</small>` : ""}</button>`)).join("")}</div>`;
     case "lu_r": { const max = d.res[0] ? d.res[0].v.length : 0;
       return `${d.f ? `<h2 class="q">${h(d.f)}</h2>` : ""}<h1>${d.auf ? "Diese Leute brauchen Hilfe" : "Das Urteil ist gefallen"}</h1>${d.auf && d.wahr ? `${mt("Und so ist es wirklich: " + d.wahr, `<div class="label pink"><b>Und so ist es wirklich</b><p>${h(d.wahr)}</p></div>`)}` : ""}<div class="list">${d.res.map((r) => mt(r.x, `<div class="label ${max && r.v.length === max ? "gold" : ""}"><p>${fett(r.x)}</p><small>${r.v.length} ${r.v.length === 1 ? "Stimme" : "Stimmen"}</small>${d.auf ? `<div class="chips">${r.by ? chip(P(r.by)) : "Das war Horst Knaller."}</div>` : ""}</div>`)).join("")}</div>${kom()}${d.auf ? nextBtn() : isHost() ? `<button class="go" data-a="next">Wer war das?</button>` : `<p class="hint">Gleich kommt raus, ${d.f ? "wer was geschrieben hat" : "wer welche Karte gelegt hat"}.</p>`}`; }
-    case "satz_write": return `<h1>Vier Zutaten für den Unfall</h1><p class="sub">Ein Wort reicht jeweils. Alles landet in verschiedenen Texten.</p>${(d.f || I.satzFelder).map((f, i) => `<label for="s${i}">${h(f.f)}</label><input id="s${i}" class="sz" maxlength="45" autocomplete="off" placeholder="${h(f.b)}" ${i ? "" : "data-focus"}>${i === 1 ? `<p id="gfh" class="label pink" role="alert" hidden></p>` : ""}`).join("")}<button class="go" data-a="satz">Abgeben</button>`;
+    case "satz_write": return `<h1>Vier Zutaten für den Unfall</h1><p class="sub">Ein Wort reicht jeweils. Alles landet in verschiedenen Texten.</p>${(d.f || I.satzFelder).map((f, i) => `<label for="s${i}">${h(f.f)}</label><input id="s${i}" class="sz" data-t="${f.t || GRUND[i]}" ${f.t === "zahl" ? 'inputmode="numeric"' : ""} maxlength="45" autocomplete="off" placeholder="${h(f.b)}" ${i ? "" : "data-focus"}>${(f.t || GRUND[i]) === "tun" ? `<p id="gfh" class="label pink" role="alert" hidden></p>` : ""}`).join("")}<button class="go" data-a="satz">Abgeben</button>`;
     case "satz_vote": return `<h1>Was ist der schlimmste Unfall?</h1><div class="list">${d.s.map((s, i) => mt(satzText(s), `<button class="label satz" data-a="act" data-n="${i}">${s[0] === "Satz" ? "" : `<small>${h(s[0])}</small>`}${fett(s[1])}</button>`)).join("")}</div>`;
     case "satz_r": return `<h1>Der Totalschaden</h1><div class="list">${d.res.map((r, i) => mt(satzText(r.s), `<div class="label ${!i && r.v ? "gold" : ""} satz">${r.s[0] === "Satz" ? "" : `<small>${h(r.s[0])}</small>`}${fett(r.s[1])}<div class="chips"><small>${r.v} ${r.v === 1 ? "Stimme" : "Stimmen"}, schuld: ${[...new Set(r.by)].map((x) => x ? nm(x) : "Horst").join(", ")}</small></div></div>`)).join("")}</div>${kom()}${nextBtn()}`;
     case "kr_pick": return d.who === me.id ? (done ? `<div class="mid"><h1>Gleich geht’s los</h1></div>` : `<h1>Du malst! Such dir etwas aus.</h1><div class="list">${d.opts.map((o) => `<button class="label" data-a="act" data-v="${h(o.w)}"><small>${h(o.g)}</small><b>${h(o.w)}</b></button>`).join("")}</div><button class="soft" data-a="neu">Andere Begriffe zeigen</button>`) : `<div class="mid"><div class="big">${EMO[P(d.who).em]}</div><h1>${nm(d.who)} malt gleich</h1><p class="sub">Senkt eure Erwartungen.</p></div>`;
@@ -851,7 +859,7 @@ const A = {
   erfwurf() { const x = pick(I.erfindungen.filter((y) => y[0] !== $("#er0").value)); $("#er0").value = x[0]; $("#er1").value = x[1]; draft.e = x; },
   tipps() { const v = [...document.querySelectorAll(".wt")], n = $("#wth"); if (v.some((x) => !x.value) && n.hidden) { n.hidden = false; return; } const a = V.d.opts.map(() => null); v.forEach((x) => { a[+x.dataset.n] = x.value || null; }); act(a); },
   lie() { const x = clean($("#tx").value); if (!x) return $("#tx").focus(); act(x); },
-  satz() { const v = [...document.querySelectorAll(".sz")], e = v.find((x) => !x.value.trim()); if (e) return e.focus(); const g = $("#gfh"); if (!grundform(v[1].value) && g.hidden) { g.textContent = "Nimm lieber die Grundform, z. B. „tanzen“ statt „tanzt“. Sonst tippe noch mal auf Abgeben."; g.hidden = false; return v[1].focus(); } act(v.map((x) => clean(x.value, 45))); },
+  satz() { const v = [...document.querySelectorAll(".sz")], e = v.find((x) => !x.value.trim()); if (e) return e.focus(); const g = $("#gfh"), t = v.find((x) => x.dataset.t === "tun"); if (t && !grundform(t.value) && g.hidden) { g.textContent = "Nimm lieber die Grundform, z. B. „tanzen“ statt „tanzt“. Sonst tippe noch mal auf Abgeben."; g.hidden = false; return t.focus(); } act(v.map((x) => clean(x.value, 45))); },
   passok() { passOk = true; paint(); },
   col(b) { Ink.color = b.dataset.v; Ink.w = Ink.color === "#ffffff" ? 45 : 9; document.querySelectorAll(".col").forEach((x) => x.setAttribute("aria-pressed", x === b)); },
   undo() { Ink.st.pop(); Ink.paint(); Ink.all(); }, clr() { Ink.st = []; Ink.paint(); Ink.all(); },

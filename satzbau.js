@@ -6,7 +6,7 @@ const gross = (x) => /^[a-z][A-Z]/.test(x) ? x : x.charAt(0).toUpperCase() + x.s
 const menge = (s) => new Set(s.split(" "));
 let G = null;
 // Ergänzungen zum Wörterbuch
-const EXTRA = { m: "akkuschrauber bestatter krampus bh blasebalg haggis gin döner tacker glühwein wackeldackel vokuhila", n: "mett sushi lakritz navi megafon karaoke poker lotto klopapier bidet", f: "umkleide vuvuzela hotline müllkippe müllhalde alexa luftgitarre", v: "proktologe", w: "oligarch" };
+const EXTRA = { m: "korn aufsitzmäher fahrlehrer nacktmull warmduscher gurkenhobel akkuschrauber bestatter krampus bh blasebalg haggis gin döner tacker glühwein wackeldackel vokuhila", n: "eisen bügeleisen hufeisen bobbycar mett sushi lakritz navi megafon karaoke poker lotto klopapier bidet", f: "umkleide vuvuzela hotline müllkippe müllhalde alexa luftgitarre", v: "proktologe", w: "oligarch" };
 function genus(wort) { // m, f, n, p (Mehrzahl), w/v (männlich mit -en/-n) oder null
   if (!G) { if (!window.GENUS) return null; G = new Map(); for (const [g, l] of Object.entries(window.GENUS)) for (const x of l.split(" ")) G.set(x, g); for (const [g, l] of Object.entries(EXTRA)) for (const x of l.split(" ")) G.set(x, g); }
   const x = wort.toLowerCase().split("-").pop(); if (G.has(x)) return G.get(x);
@@ -23,6 +23,7 @@ const PRAEP = menge("mit ohne beim bei vom von aus im in am an auf für unter hi
 const ZAHL = /^(\d+|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwanzig|hundert|tausend|viele|mehrere|einige|paar)$/;
 const ART = { der: "m", die: "f", das: "n", den: "m", dem: "m", ein: "", eine: "f", einen: "m", einem: "", einer: "f" };
 const BES = /^(mein|dein|sein|unser|euer|ihr|kein|eur)(e|en|em|er|es)?$/;
+const HERKUNFT = /^(schwarzwälder|wiener|frankfurter|berliner|thüringer|nürnberger|hamburger|münchner|münchener|schweizer|kölner|dresdner|leipziger|allgäuer|nordhäuser|krakauer|römer)$/i; // „Schwarzwälder Kirschtorte“
 const FEST = menge("rosa lila orange beige türkis prima super extra"); // werden nicht gebeugt
 
 // Zerlegt „der nackte Klempner mit Bart“ in Begleiter, Eigenschaftswörter, Hauptwort und Rest
@@ -49,7 +50,7 @@ function np(x, namen = []) {
     if (!o.g && o.det) o.g = "m";
   }
   if (o.adj.length) { // Handys schreiben das erste Wort groß: „Nackter Klempner“
-    if (o.g) o.adj = o.adj.map((a) => /(e|er|es|en|em)$/.test(a) || FEST.has(a.toLowerCase()) || /^[a-zäöü]/.test(a) ? klein(a) : a);
+    if (o.g) o.adj = o.adj.map((a) => HERKUNFT.test(a) ? gross(a) : /(e|er|es|en|em)$/.test(a) || FEST.has(a.toLowerCase()) || /^[a-zäöü]/.test(a) ? klein(a) : a);
     else { o.name = [...o.adj, o.noun].map((w, i) => i ? w : gross(w)).join(" "); }
   }
   if (!o.g && !o.name) o.name = o.noun;
@@ -71,7 +72,7 @@ function beuge(o, K) {
     const st = det === "bes" ? o.stamm : "ein"; if (det) { const end = EIN[k][g]; art = (st === "euer" && end ? "eur" : st) + (det === "ein" && g === "p" ? "" : end); }
     e = k === "D" ? "en" : g === "p" ? (det ? "en" : "e") : g === "f" ? "e" : g === "n" ? "es" : k === "A" ? "en" : "er";
   }
-  const adj = o.adj.map((a) => FEST.has(a) || !/(e|er|es|en|em)$/.test(a) ? a : a.replace(/(er|es|en|em|e)$/, "") + e);
+  const adj = o.adj.map((a) => FEST.has(a) || HERKUNFT.test(a) || !/(e|er|es|en|em)$/.test(a) ? a : a.replace(/(er|es|en|em|e)$/, "") + e);
   return [art, ...adj, n].filter(Boolean).join(" ") + rest;
 }
 
@@ -118,14 +119,22 @@ const ort = (x, namen) => { const y = x.replace(/^(im|in|am|an|auf|beim|bei|vorm
 
 // ---- Vorlage füllen. Platzhalter: {0N} {0A} {0D} {2N} … mit Artikel, {0} {2} ohne, {1} Hauptwort, {inf} Grundform, {3} Ort, {wo} Ortsangabe, {0:hat|haben}
 const A = "\u0001", Z = "\u0002"; // Marken für Fettschrift, werden erst beim Anzeigen ersetzt
-function fuelle(vorlage, roh, namen = []) {
-  const x = roh.map((y) => String(y || "").replace(/[\u0001\u0002]/g, "").replace(/[.!?,;:]+$/, "").trim() || "Dingsbums"), n = { 0: np(x[0], namen), 2: np(x[2], namen) };
-  const mz = (i) => n[i].g === "p" && !n[i].name || (n[i].name && / und /.test(" " + n[i].name + " "));
-  return vorlage.replace(/\{(\d):([^|}]*)\|([^}]*)\}/g, (_, i, a, b) => mz(i) ? b : a).replace(/\{(\w+)\}/g, (_, k, pos, ganz) => {
-    let w = k === "1" ? hauptwort(x[1]) : k === "inf" ? inf(x[1]) : k === "3" ? ort(x[3], namen) : k === "wo" ? wo(x[3], namen) : beuge(n[k[0]], k[1] || "B");
-    if (!pos || /[.!?:„]\s?$/.test(ganz.slice(0, pos))) w = gross(w);
+const wort = (y) => String(y || "").replace(/[\u0001\u0002]/g, "").trim() || "Dingsbums";
+function fuelle(vorlage, roh, namen = [], typen = []) {
+  const x = roh.map((y) => wort(y).replace(/[.!?,;:]+$/, "").trim() || "Dingsbums"), n = {}, N = (i) => n[i] ||= np(x[i], namen);
+  const mz = (i) => typen[i] === "zahl" ? !/^(1|eins?|eine)$/i.test(x[i]) : N(i).g === "p" && !N(i).name || (N(i).name && / und /.test(" " + N(i).name + " "));
+  return vorlage.replace(/\{(\d):([^|}]*)\|([^}]*)\}/g, (_, i, a, b) => mz(i) ? b : a).replace(/\{(\w+|\d[!"])\}/g, (g, k, pos, ganz) => {
+    const i = k[0], a = k[1] || "B"; let w;
+    if (a === "!") w = x[i];
+    else if (a === '"') { // wörtlich, mit Satzzeichen, wenn danach der Satz zu Ende ist
+      const ende = /^($|\s+(\{\dN|[A-ZÄÖÜ]))/.test(ganz.slice(pos + g.length)); w = wort(roh[i]).replace(/^["„“”'‚]+|["“”']+$/g, "").replace(/[.,;:]+$/, "");
+      return "„" + A + gross(w) + Z + (ende && !/[!?…]$/.test(w) ? "." : "") + "“";
+    }
+    else if (a === "p") w = klein(x[i]);
+    else w = k === "1" || a === "H" ? hauptwort(x[i]) : k === "inf" ? inf(x[1]) : a === "I" ? inf(x[i]) : k === "3" ? ort(x[3], namen) : k === "wo" ? wo(x[3], namen) : a === "O" ? wo(x[i], namen) : beuge(N(i), a);
+const vor = ganz.slice(0, pos); if (!pos || /([.!?„“]|\{\d"\})\s?$/.test(vor) || (/:\s?$/.test(vor) && a !== "p")) w = gross(w);
     return A + w + Z;
-  });
+  }).replace(/\b(von|bei|in|an|zu) \u0001dem /gi, (_, p) => ({ von: "vom", bei: "beim", in: "im", an: "am", zu: "zum" })[p.toLowerCase()].replace(/^./, (c) => p[0] < "a" ? c.toUpperCase() : c) + " " + A);
 }
 // ---- Karten der Schwarzen Lücke: „ein Sarg| mit Getränkehalter“. Vor dem Strich wird gebeugt, „=“ am Anfang heißt: nie beugen
 function karte(k, K = "N") {
