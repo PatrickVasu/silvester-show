@@ -86,37 +86,41 @@ window.INHALT = {
       "{0N} {0:behauptet|behaupten}, dass {2N} {wo} besser {inf} {2:kann|können} als jeder Mensch."
     ],
     "Schlagzeile": [
-    "{0} beim {1} erwischt! {2} unter Schock. Tatort: {3}",
-    "Polizei ratlos: {0} nach stundenlangem {1} verhaftet, {2} weiter auf der Flucht. Zuletzt gesehen: {3}",
-    "Liebes-Sensation beim {1}: {0} und {2} frisch verlobt! Hochzeit: {3}",
-    "Weltrekord im {1}! {0} überglücklich, {2} völlig zerstört. Austragungsort: {3}",
-    "Nach heimlichem {1}: {0} im Krankenhaus, {2} in Untersuchungshaft. Tatort: {3}",
-    "{1} ab sofort verboten! {0} stinksauer, {2} erleichtert. Betroffen: {3}",
-    "Ärzte warnen vor {1}: {0} schon ganz grün, {2} explodiert. Gefahrenzone: {3}",
-    "Skandal-Video vom {1} aufgetaucht! Hauptrolle: {0}. Nebenrolle: {2}. Drehort: {3}",
-    "Neuer Trend: {1} ohne Hose! {0} begeistert, {2} traumatisiert. Treffpunkt: {3}",
-    "Wunder beim {1}: {0} plötzlich zehn Jahre jünger, {2} schwanger. Wallfahrtsort: {3}"
+      "{0N} {wo} beim {1} erwischt! {2N} {2:steht|stehen} unter Schock.",
+      "Polizei ratlos: {0N} {0:flieht|fliehen} nach stundenlangem {1} mit {2D} und {0:versteckt|verstecken} sich {wo}.",
+      "Liebes-Sensation! {0N} und {2N} haben sich {wo} beim {1} verlobt.",
+      "Weltrekord im {1}! {0N} {0:feiert|feiern} {wo}, nur {2N} {2:hat|haben} es nicht überlebt.",
+      "Nach heimlichem {1} {wo}: {0N} {0:liegt|liegen} im Krankenhaus, und {2N} {2:schweigt|schweigen} eisern.",
+      "{1} ab sofort verboten! {0N} {0:demonstriert|demonstrieren} {wo} und {0:hält|halten} dabei {2A} in die Höhe.",
+      "Ärzte warnen vor {1}! Erst {0:wurde|wurden} {0N} {wo} ganz grün, dann {2:explodierte|explodierten} {2N}.",
+      "Skandal-Video aufgetaucht! Es zeigt {0A} {wo} beim {1}, und {2N} {2:schaut|schauen} einfach zu.",
+      "Neuer Trend: {1} ohne Hose! {0N} {0:ist|sind} {wo} schon dabei, {2N} {2:weigert|weigern} sich noch.",
+      "Wunder {wo}! Nach dem {1} {0:ist|sind} {0N} plötzlich zehn Jahre jünger, und {2N} {2:ist|sind} schwanger."
     ],
     "Kleinanzeige": [
-      "Zu verschenken: {2}, kaum benutzt. Vorbesitzer: {0}. Abholung: {3}. Zum {1} nicht mehr geeignet!",
-      "Suche Partner zum {1}. Bitte mitbringen: {2}. Treffpunkt: {3}. Gezeichnet: {0}.",
-      "Tausche {2} gegen {0}. Übergabe: {3}. Bitte kein {1} am Telefon!"
+      "Ich verkaufe schweren Herzens {2A}. Nur einmal zum {1} benutzt, und das war {wo}. Abzuholen bei {0D}, bitte laut klingeln.",
+      "Verschenke {2A}, weil {0N} damit {wo} ständig {inf} {0:will|wollen}. Nichtraucherhaushalt, aber es riecht trotzdem komisch.",
+      "Suche nette Begleitung zum {1} {wo}. {0N} {0:kommt|kommen} auch mit und {0:bringt|bringen} {2A} mit. Bitte nur ernst gemeinte Zuschriften!",
+      "Tausche {0A} gegen {2A}. {0:Kann|Können} sehr gut {inf}, {0:frisst|fressen} aber viel. Übergabe am liebsten {wo}, da kennt mich keiner.",
+      "Wer hat {2A} gesehen? Zuletzt {0:war|waren} {0N} damit {wo} beim {1}. Der Finder darf {0A} behalten."
     ],
     "Durchsage": [
-      "Achtung, eine Durchsage! {0} bitte sofort zum Ausgang. {1} ist hier nicht gestattet. Fundsache: {2}. Fundort: {3}.",
-      "Gesucht wird: {0}. Zuletzt gesehen beim {1}. Besonderes Kennzeichen: {2}. Vermuteter Aufenthalt: {3}."
-    ],
-    "Horoskop": [
-      "Glücksbringer: {2}. Glücksort: {3}. Große Liebe: {0}. Unbedingt vermeiden: {1}.",
-      "2027 wird dein Jahr! Karriere: {1}. Gesundheit: {2}. Urlaub: {3}. Und wer macht dir schöne Augen? {0}."
+      "Achtung, eine Durchsage! {0N} {0:möchte|möchten} bitte sofort {2A} abholen. Außerdem ist {1} {wo} ab sofort verboten.",
+      "Liebe Gäste, wir suchen {0A}. {0:Wurde|Wurden} zuletzt {wo} beim {1} gesehen und {0:trägt|tragen} nichts außer {2D}.",
+      "Verehrte Fahrgäste, die Weiterfahrt verzögert sich, weil {0N} {wo} unbedingt noch {inf} {0:muss|müssen}. Als Entschädigung bekommt jeder {2A}.",
+      "Eine Bitte an alle: {0N} {0:hat|haben} sich {wo} mit {2D} eingeschlossen. Bitte nicht stören, es geht ums {1}."
     ],
     "Polizeibericht": [
-      "Verdächtiger: {0}. Tatwaffe: {2}. Tatort: {3}. Motiv: zu viel {1}.",
-      "Festgenommen: {0}. Vorwurf: gewerbsmäßiges {1}. Beweisstück: {2}. Fluchtversuch gescheitert: {3}."
+      "In der Nacht {0:wurde|wurden} {0N} {wo} beim {1} festgenommen. Als Tatwaffe {2:diente|dienten} {2N}.",
+      "Die Polizei wurde gerufen, weil {0N} {wo} mitten in der Nacht {inf} {0:wollte|wollten}. {2N} {2:konnte|konnten} unverletzt geborgen werden.",
+      "Nach kurzer Verfolgungsjagd {0:gestand|gestanden} {0N}, {wo} {2A} gestohlen zu haben. Schuld war nach eigener Aussage zu viel {1}.",
+      "Zeugen beobachteten, wie {0N} {wo} {2A} zum {1} {0:zwang|zwangen}. Die Beamten ermitteln, können aber vor Lachen kaum schreiben."
     ],
     "Kinotipp": [
-      "Neu im Kino: „{0} und das große {1}“. In der Hauptrolle: {2}. Gedreht: {3}.",
-      "Der Horrorfilm des Jahres: „{1} 2“. Diesmal trifft es: {0}. Der Mörder: {2}. Schauplatz: {3}."
+      "In diesem Film {0:verliebt|verlieben} sich {0N} {wo} in {2A}. Doch dann kommt {1} dazwischen. Taschentücher nicht vergessen!",
+      "Der Horrorfilm des Jahres! {0N} {0:will|wollen} {wo} eigentlich nur {inf}, aber {2N} {2:hat|haben} ganz andere Pläne.",
+      "Ein echter Actionkracher! {0N} {0:muss|müssen} in nur 24 Stunden {inf}, sonst {2:explodiert|explodieren} {wo} {2N}.",
+      "Drei Oscars für dieses Meisterwerk! Zwei Stunden lang sieht man, wie {0N} {wo} {2A} {0:anstarrt|anstarren}. Das Ende mit dem {1} verraten wir nicht."
     ]
   },
   // [Begriff, wichtige Wortteile für den Hinweis „fast!“; | trennt gleichwertige]
@@ -419,17 +423,18 @@ window.INHALT = {
   },
   // Überleitungen zwischen zwei Sprüchen
   knallerUeber: [["ueber1", "Nun gut."], ["ueber2", "Wie dem auch sei."], ["ueber3", "So, genug davon."]],
-  // Nur zu hören, wenn jemand mit diesem Namen mitspielt
+  // Nur zu hören, wenn jemand mit diesem Namen mitspielt.
+  // Zusatz: "start" nur bei „So läuft’s“, "stand" nur beim Zwischenstand, "malen" nur beim Zwischenstand nach einem Malspiel, sonst überall
   knallerNamen: {
-    nico: [["nico1", "Nico ist auch da. Ich hatte ausdrücklich davon abgeraten."], ["nico2", "Nico, ich habe deine Antworten gelesen. Mein Therapeut jetzt auch."]],
-    jenny: [["jenny1", "Jenny guckt so unschuldig. Genau so fangen Krimis an."], ["jenny2", "Jenny spielt mit vollem Einsatz. Leider ohne Plan."]],
-    leo: [["leo1", "Leo heißt Löwe. Gebrüllt wird hier aber nur, wenn das WLAN ausfällt."], ["leo2", "Leo, das war mutig. Nicht gut, aber mutig."]],
+    nico: [["nico1", "Nico ist auch da. Ich hatte ausdrücklich davon abgeraten.", "start"], ["nico2", "Nico, ich habe deine Antworten gelesen. Mein Therapeut jetzt auch.", "stand"]],
+    jenny: [["jenny1", "Jenny guckt so unschuldig. Genau so fangen Krimis an."], ["jenny2", "Jenny spielt mit vollem Einsatz. Leider ohne Plan.", "stand"]],
+    leo: [["leo1", "Leo heißt Löwe. Gebrüllt wird hier aber nur, wenn das WLAN ausfällt."], ["leo2", "Leo, das war mutig. Nicht gut, aber mutig.", "stand"]],
     kerstin: [["kerstin1", "Kerstin, bitte leise lachen. Beim letzten Mal kam der Katastrophenschutz."], ["kerstin2", "Kerstin hat eine Strategie. Sie verrät sie keinem. Auch sich selbst nicht."]],
     peter: [["peter1", "Peter, falls du etwas nicht verstehst: einfach nicken. Machen die anderen auch."], ["peter2", "Peter ist wie guter Wein. Er liegt viel und wird ungern geschüttelt."]],
     frank: [["frank1", "Frank und frei, heißt es. Frank ist da. Frei habe ich erst morgen."], ["frank2", "Frank, kleiner Tipp: Das Handy richtig herum halten hilft."]],
-    christiane: [["christiane1", "Christiane ist heute die Stimme der Vernunft. Also bitte Ton aus."], ["christiane2", "Christiane lächelt so freundlich. Ich würde die Punkte nachzählen."]],
+    christiane: [["christiane1", "Christiane ist heute die Stimme der Vernunft. Also bitte Ton aus."], ["christiane2", "Christiane lächelt so freundlich. Ich würde die Punkte nachzählen.", "stand"]],
     patrick: [["patrick1", "Patrick hat das hier organisiert. Beschwerden bitte direkt an ihn."], ["patrick2", "Patrick kennt das Spiel schon. Wenn er trotzdem verliert, wird es richtig schön."]],
-    david: [["david1", "David gegen Goliath kennt ihr. Heute ist Goliath ein Touchscreen."], ["david2", "David, deine Bilder hängen bald im Museum. Abteilung Unfälle."]]
+    david: [["david1", "David gegen Goliath kennt ihr. Heute ist Goliath ein Touchscreen."], ["david2", "David, deine Bilder hängen bald im Museum. Abteilung Unfälle.", "malen"]]
   },
   namenAuch: { niko: "nico", jennifer: "jenny" }
 };

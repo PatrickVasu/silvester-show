@@ -130,14 +130,18 @@ const Horst = {
     const da = new Set(S.players.filter((p) => H.on(p)).map((p) => { const v = p.name.toLowerCase().split(/[^a-zäöüß]+/)[0]; return I.namenAuch[v] || v; }));
     return Object.keys(I.knallerNamen).filter((n) => da.has(n) && !(S.dran || []).includes(n));
   },
-  name() { const o = this.offen(); if (!o.length) return null; const n = pick(o); (S.dran ||= []).push(n); return this.frei(I.knallerNamen[n]); },
+  passt(n, k) { // nur Sprüche, die an dieser Stelle Sinn ergeben
+    const spiel = ((S.steps || []).slice(0, S.i).filter((x) => x.s === "intro").pop() || {}).g, malen = spiel === "kritzel" || spiel === "post";
+    return I.knallerNamen[n].filter((x) => !x[2] || (k === "hallo" ? x[2] === "start" : x[2] === "stand" || (x[2] === "malen" && malen)));
+  },
+  name(k) { const o = this.offen().filter((n) => this.passt(n, k).length); if (!o.length) return null; const n = pick(o); (S.dran ||= []).push(n); return this.frei(this.passt(n, k)); },
   sagt(k) { // erst der Namensspruch, dann (mit Pause oder Überleitung) der allgemeine
     if (k !== "hallo" && k !== "score") return [this.frei(I.knaller[k])];
-    const out = [], n = this.name(), rest = S.steps.slice(S.i).filter((x) => x.s === "score").length;
+    const out = [], n = this.name(k), rest = S.steps.slice(S.i).filter((x) => x.s === "score").length;
     if (n) out.push(n);
-    if (k === "score" && n && this.offen().length >= rest) out.push(this.name()); // viele Mitspieler: zwei auf einmal, damit alle drankommen
+    if (k === "score" && n && this.offen().length >= rest) out.push(this.name(k)); // viele Mitspieler: zwei auf einmal, damit alle drankommen
     else {
-      const zweit = k === "score" && !n ? (S.dran || []).flatMap((x) => I.knallerNamen[x]).filter((x) => !S.gesagt.includes(x[0])) : [];
+      const zweit = k === "score" && !n ? (S.dran || []).flatMap((x) => this.passt(x, k)).filter((x) => !S.gesagt.includes(x[0])) : [];
       if (zweit.length) out.push(this.frei(zweit));
       out.push(this.frei(I.knaller[k]));
     }
