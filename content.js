@@ -354,8 +354,8 @@ window.INHALT = {
   // Sprüche von Moderator Horst Knaller: [Aufnahme in audio/, Text]. Wer den Text ändert, braucht eine neue Aufnahme.
   knaller: {
     lobby: [["lobby1", "Guten Abend! Ich bin Horst Knaller, und ich werde pro Lacher bezahlt. Also strengt euch an."]],
-    hallo: [["hallo1", "Die Regeln sind so einfach, dass sogar ich sie nach dem dritten Sekt noch erklären kann."]],
-    luecke: [["lexikon1", "Heute dürft ihr endlich ganz offiziell Unsinn erzählen. Manche üben ja schon das ganze Jahr."]],
+    hallo: [["hallo1", "Die Regeln sind so einfach, dass sogar ich sie nach dem dritten Sekt noch erklären kann."], ["lexikon1", "Heute dürft ihr endlich ganz offiziell Unsinn erzählen. Manche üben ja schon das ganze Jahr."]],
+    luecke: [["luecke1", "Jetzt wird es schwarz. Wer lacht, kommt in die Hölle. Wir sehen uns dort."]],
     emoji: [["emoji1", "Früher hatten wir Hieroglyphen. Heute haben wir Familiengruppen auf WhatsApp."], ["emoji2", "Emojis sagen mehr als tausend Worte. Meistens leider die falschen."]],
     satz: [["satz1", "Vier Zettel, kein Plan, null Verantwortung. Wie im Bundestag, nur mit Sekt."], ["satz2", "Grammatik ist heute freiwillig. Sinn sowieso."]],
     kritzel: [["kritzel1", "Kunst kommt von Können. Deshalb heißt das hier Kritzel-Katastrophe."], ["kritzel2", "Ihr malt jetzt. Ich entschuldige mich schon mal bei der Kunst."]],
