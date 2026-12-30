@@ -58,16 +58,30 @@ window.INHALT = {
     "ein Pilz, der nach Socken riecht"
   ],
   satzFelder: [
-    { f: "Wer?", b: "z. B. Tante Inge" },
-    { f: "Macht was?", b: "z. B. frisiert heimlich" },
-    { f: "Wen oder was?", b: "z. B. einen Raclette-Grill" },
-    { f: "Wo oder wann?", b: "z. B. im Whirlpool der Volkshochschule" }
+    { f: "Wer? Eine Person oder ein Tier", b: "z. B. Opa oder nackter Klempner" },
+    { f: "Was kann man tun? In der Grundform", b: "z. B. tanzen oder Socken bügeln" },
+    { f: "Irgendein Ding", b: "z. B. Raclette-Grill" },
+    { f: "Irgendein Ort", b: "z. B. Baumarkt oder Dixi-Klo" }
   ],
   satzReserve: [
-    ["Der Papst", "Ein nackter Klempner", "Die Schwiegermutter", "Ein beleidigter Dackel", "Der Hausmeister"],
-    ["massiert zärtlich", "verklagt", "verführt", "versteckt betrunken", "adoptiert"],
-    ["eine Tiefkühlpizza", "den Finanzbeamten", "einen aufblasbaren Flamingo", "die Fritteuse", "das Fondue"],
-    ["im Kreisverkehr", "kurz vor Mitternacht", "auf dem Dixi-Klo", "unter dem Weihnachtsbaum", "im Wartezimmer beim Urologen"]
+    ["nackter Klempner", "Schwiegermutter", "beleidigter Dackel", "Hausmeister", "Papst", "Rentnerband", "Postbote", "Kegelclub"],
+    ["schlafwandeln", "knutschen", "Yoga machen", "in der Nase bohren", "twerken", "heiraten", "Käse streicheln", "jodeln"],
+    ["Raclette-Grill", "Tiefkühlpizza", "aufblasbarer Flamingo", "Fritteuse", "Heizdecke", "Gebiss", "Gartenzwerg", "Toaster"],
+    ["Dixi-Klo", "Kreisverkehr", "Volkshochschule", "Wartezimmer beim Urologen", "Baumarkt", "Sauna", "Autobahnraststätte", "Schrebergarten"]
+  ],
+  // {0} Wer, {1} Tätigkeit als Hauptwort („Tanzen“), {2} Ding, {3} Ort.
+  // Wer und Ding stehen immer im Nominativ und ohne Verb daneben, damit Einzahl, Mehrzahl und einzelne Wörter passen.
+  schlagzeilen: [
+    "{0} beim {1} erwischt! {2} unter Schock. Tatort: {3}",
+    "Polizei ratlos: {0} nach stundenlangem {1} verhaftet, {2} weiter auf der Flucht. Zuletzt gesehen: {3}",
+    "Liebes-Sensation beim {1}: {0} und {2} frisch verlobt! Hochzeit: {3}",
+    "Weltrekord im {1}! {0} überglücklich, {2} völlig zerstört. Austragungsort: {3}",
+    "Nach heimlichem {1}: {0} im Krankenhaus, {2} in Untersuchungshaft. Tatort: {3}",
+    "{1} ab sofort verboten! {0} stinksauer, {2} erleichtert. Betroffen: {3}",
+    "Ärzte warnen vor {1}: {0} schon ganz grün, {2} explodiert. Gefahrenzone: {3}",
+    "Skandal-Video vom {1} aufgetaucht! Hauptrolle: {0}. Nebenrolle: {2}. Drehort: {3}",
+    "Neuer Trend: {1} ohne Hose! {0} begeistert, {2} traumatisiert. Treffpunkt: {3}",
+    "Wunder beim {1}: {0} plötzlich zehn Jahre jünger, {2} schwanger. Wallfahrtsort: {3}"
   ],
   // [Begriff, wichtige Wortteile für den Hinweis „fast!“; | trennt gleichwertige]
   kritzel: {
@@ -363,10 +377,12 @@ window.INHALT = {
     satz: [["satz1", "Vier Zettel, kein Plan, null Verantwortung. Wie im Bundestag, nur mit Sekt."], ["satz2", "Grammatik ist heute freiwillig. Sinn sowieso."]],
     kritzel: [["kritzel1", "Kunst kommt von Können. Deshalb heißt das hier Kritzel-Katastrophe."], ["kritzel2", "Ihr malt jetzt. Ich entschuldige mich schon mal bei der Kunst."]],
     post: [["post1", "Gleich wird aus einem harmlosen Satz ein Fall für die Versicherung."], ["post2", "Stille Post, nur mit Bildern. Das kann ja nur schiefgehen."]],
-    score: [["score1", "Manche haben Punkte. Manche haben Charakter."], ["score2", "Zwischenstand. Beschwerden bitte schriftlich an die Wand."], ["score3", "Zwischenstand. Wer hinten liegt, sucht sich schon mal eine Ausrede."]],
+    score: [["score1", "Manche haben Punkte. Manche haben Charakter."], ["score2", "Zwischenstand. Beschwerden bitte schriftlich an die Wand."], ["score3", "Zwischenstand. Wer hinten liegt, sucht sich schon mal eine Ausrede."], ["score4", "Die Punkte sind gezählt. Zweimal, weil ich es nicht glauben konnte."], ["score5", "Oben wird es eng. Unten ist noch reichlich Platz."], ["score6", "Das ist kein schlechtes Ergebnis. Das ist ein sehr schlechtes."], ["score7", "Einer führt, die anderen sind Dekoration."], ["score8", "Ich habe schon schlimmere Ergebnisse gesehen. Aber nicht heute."], ["score9", "Dabei sein ist alles. Das sagen immer die auf dem letzten Platz."]],
     finale: [["finale1", "Das war die Show! Ihr wart ein wunderbares Publikum. Als Teilnehmer, na ja."]],
     neujahr: [["neujahr1", "Frohes neues Jahr! Handys weg, Leute drücken!"]]
   },
+  // Überleitungen zwischen zwei Sprüchen
+  knallerUeber: [["ueber1", "Nun gut."], ["ueber2", "Wie dem auch sei."], ["ueber3", "So, genug davon."]],
   // Nur zu hören, wenn jemand mit diesem Namen mitspielt
   knallerNamen: {
     nico: [["nico1", "Nico ist auch da. Ich hatte ausdrücklich davon abgeraten."], ["nico2", "Nico, ich habe deine Antworten gelesen. Mein Therapeut jetzt auch."]],

@@ -102,6 +102,30 @@ function istWahr(x, w) {
   return w[2].every((g) => g.split("|").some((k) => k.length < 5 ? worte.includes(k) : low.includes(k)));
 }
 
+// Satz-Unfall: macht aus Eingaben Bausteine, die in jede Schlagzeile passen
+const gross = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+function nomen(x) { // „der nackte Klempner“ -> „Nackter Klempner“, „einen Hund“ -> „Hund“
+  const m = x.match(/^(der|die|das|den|dem|ein|eine|einen|einem|einer)\s+(.+)$/i); if (!m) return x.includes(" ") ? x : gross(x);
+  const art = m[1].toLowerCase(), w = m[2].split(" ");
+  if (w.length > 1 && /^[a-zäöüß]/.test(w[0])) {
+    if (/^(der|das)$/.test(art) && /[^e]e$/.test(w[0])) w[0] += art === "der" ? "r" : "s";
+    if (/^(den|einen)$/.test(art) && /en$/.test(w[0])) w[0] = w[0].slice(0, -1) + "r";
+  }
+  return w.length > 1 ? w.join(" ") : gross(w[0]);
+}
+const gebeugt = (w) => /^[a-zäöüß]{3,}t$/.test(w) && !/^(nackt|laut|nicht|oft|gut|bunt|leicht|schlecht|sanft|fest|mit|zart|kalt|alt|echt|spät|verliebt|dort|jetzt|.*haft)$/.test(w); // „tanzt“, „kündigt“
+const grundform = (x) => { const w = x.trim().replace(/[.!?]+$/, "").split(/\s+/); return /(en|ern|eln|tun|sein)$/i.test(w[w.length - 1]) && !gebeugt(w[0]); };
+function tun(x) { // „in der Nase bohren“ -> „In-der-Nase-Bohren“
+  x = x.replace(/^(sich|zu|beim|das)\s+/i, ""); let w = x.split(/\s+/), l = w[w.length - 1];
+  if (w.length > 1 && gebeugt(w[0])) { l = w.shift(); w.push(l); }
+  if (!grundform(l)) { if (gebeugt(l)) l = l.slice(0, -1).replace(/e$/, "") + "en"; }
+  w[w.length - 1] = gross(l); return gross(w.join("-"));
+}
+const ort = (x) => nomen(x.replace(/^(im|in|am|an|auf|beim|bei|vorm)\s+/i, ""));
+const bau = [nomen, tun, nomen, ort].map((f) => (x) => f(x.replace(/[\u0001\u0002]/g, "").replace(/[.!?,;:]+$/, "").trim() || "Dingsbums"));
+const schlagzeile = (vorlage, teile) => vorlage.replace(/\{(\d)\}/g, (_, i, pos) => { const x = bau[i](teile[i]); return "\u0001" + (!pos || /[.!?:]\s$/.test(vorlage.slice(0, pos)) ? gross(x) : x) + "\u0002"; }); // Marken werden erst beim Anzeigen zu Fettschrift
+const fett = (x) => h(x).replace(/\u0001/g, "<b>").replace(/\u0002/g, "</b>");
+
 const wuerfelLuegen = (wort) => { const w = I.lexikon.find((x) => x[0] === wort); return I.luegen.filter((l) => !w || !istWahr(l, w)); };
 
 // ---------------------------------------------------------------- Gastgeber
@@ -109,7 +133,7 @@ const DAUER = { lx_write: 100, lx_vote: 50, satz_write: 130, satz_vote: 50, kr_p
 const SPIELE = {
   lexikon: { n: "Lügen-Lexikon", s: ["Ihr seht ein seltsames Wort, das es wirklich gibt.", "Jeder erfindet eine falsche Erklärung und will die anderen damit reinlegen.", "Alle Lügen und die Wahrheit stehen durcheinander da. Tippt auf die, die ihr für echt haltet."], b: ["Potschamber", "ein französischer Kartoffelauflauf", "ein Nachttopf"], p: "500 Punkte für die Wahrheit, 300 für jeden, der auf deine Lüge reinfällt." },
   emoji: { n: "Emoji-Rätsel", s: ["Ihr seht ein paar Emojis.", "Überlegt, was gemeint ist: ein Film, ein Lied, ein Sprichwort oder ein zusammengesetztes Wort.", "Tippt die Lösung ein. Ihr dürft so oft raten, wie ihr wollt."], p: "Der Schnellste bekommt 500 Punkte, danach wird es immer weniger." },
-  satz: { n: "Satz-Unfall", s: ["Jeder schreibt vier Satzteile: wer, macht was, wen oder was, wo oder wann.", "Das Spiel würfelt die Teile von allen durcheinander.", "Ihr wählt den Satz, der am schlimmsten verunglückt ist."], p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
+  satz: { n: "Satz-Unfall", s: ["Jeder tippt vier Dinge ein: eine Person, eine Tätigkeit, ein Ding und einen Ort. Ein Wort reicht jeweils.", "Das Spiel würfelt alles durcheinander und macht daraus Schlagzeilen.", "Ihr wählt die Schlagzeile, die am schlimmsten verunglückt ist."], p: "100 Punkte pro Stimme für alle, die an dem Satz schuld sind." },
   kritzel: { n: "Kritzel-Katastrophe", s: ["Einer sucht sich einen Begriff aus und malt ihn auf dem Handy.", "Alle anderen sehen live zu und tippen, was es sein soll.", "Es muss fast der genaue Wortlaut sein. Beim Malen sind Buchstaben verboten."], p: "Je schneller geraten, desto mehr Punkte. Auch fürs Malen gibt es welche." },
   post: { n: "Kritzel-Post", s: ["Jeder schreibt einen verrückten Satz.", "Der Nächste malt ihn. Der Übernächste sieht nur das Bild und beschreibt es. So geht es reihum.", "Am Ende blättern wir durch, was aus den Sätzen geworden ist. Tippt auf 😂, wenn ihr lachen müsst."], p: "50 Punkte für jeden, der über deinen Beitrag lacht." }
 };
@@ -128,24 +152,31 @@ const Horst = {
     return Object.keys(I.knallerNamen).filter((n) => da.has(n) && !(S.dran || []).includes(n));
   },
   name() { const o = this.offen(); if (!o.length) return null; const n = pick(o); (S.dran ||= []).push(n); return this.frei(I.knallerNamen[n]); },
-  sagt(k) {
-    const out = [];
-    if (k === "score") { // zuerst Mitspieler, die noch nicht dran waren, danach bunt gemischt
-      const rest = S.steps.slice(S.i).filter((x) => x.s === "score").length, o = this.offen().length;
-      if (o) { out.push(this.name()); if (o > rest) out.push(this.name()); }
-      else out.push(this.frei([...I.knaller.score, ...(S.dran || []).flatMap((n) => I.knallerNamen[n])]));
-    } else { out.push(this.frei(I.knaller[k])); if (k === "hallo") out.push(this.name()); }
+  sagt(k) { // erst der Namensspruch, dann (mit Pause oder Überleitung) der allgemeine
+    if (k !== "hallo" && k !== "score") return [this.frei(I.knaller[k])];
+    const out = [], n = this.name(), rest = S.steps.slice(S.i).filter((x) => x.s === "score").length;
+    if (n) out.push(n);
+    if (k === "score" && n && this.offen().length >= rest) out.push(this.name()); // viele Mitspieler: zwei auf einmal, damit alle drankommen
+    else {
+      const zweit = k === "score" && !n ? (S.dran || []).flatMap((x) => I.knallerNamen[x]).filter((x) => !S.gesagt.includes(x[0])) : [];
+      if (zweit.length) out.push(this.frei(zweit));
+      out.push(this.frei(I.knaller[k]));
+    }
+    if (out.length > 1 && out[1]) { // höchstens jede Überleitung einmal pro Show, sonst nur Pause
+      const u = I.knallerUeber.filter((x) => !(S.gesagt || []).includes(x[0]));
+      if (u.length && (k === "hallo" || rnd(4))) { const x = this.frei(u), b = out[1]; out[1] = [x[0] + "+" + b[0], x[1] + " " + b[1]]; }
+    }
     return out.filter(Boolean);
   },
   // Ton: ein einziges Audio-Element, das beim ersten Tippen freigeschaltet wird (nötig für iPhones)
-  spiel(L) { if (!S || !S.voice) return; this.stopp(); this.liste = L.map((x) => x[0]); this.weiter(); },
+  spiel(L) { if (!S || !S.voice) return; this.stopp(); this.liste = L.flatMap((x, i) => x[0].split("+").map((id, j) => [id, i && !j ? 1100 : j ? 350 : 0])); this.weiter(); },
   weiter() {
-    const id = this.liste.shift(); if (!id) return;
-    if (!this.el) { this.el = new Audio(); this.el.onended = () => setTimeout(() => this.weiter(), 350); this.el.onerror = () => this.weiter(); }
+    const id = (this.liste.shift() || [])[0]; if (!id) return;
+    if (!this.el) { this.el = new Audio(); this.el.onended = () => { const L = this.liste; if (L.length) setTimeout(() => { if (this.liste === L) this.weiter(); }, L[0][1]); }; this.el.onerror = () => this.weiter(); }
     this.el.src = "audio/" + id + ".mp3"; const p = this.el.play(); if (p) p.catch(() => {});
   },
   stopp() { this.liste = []; if (this.el) this.el.pause(); },
-  laden() { [...Object.values(I.knaller), ...Object.values(I.knallerNamen)].flat().forEach((x, i) => setTimeout(() => fetch("audio/" + x[0] + ".mp3").catch(() => {}), 400 + i * 120)); }
+  laden() { [...Object.values(I.knaller), ...Object.values(I.knallerNamen), I.knallerUeber].flat().forEach((x, i) => setTimeout(() => fetch("audio/" + x[0] + ".mp3").catch(() => {}), 400 + i * 120)); }
 };
 const line = (k) => Horst.sagt(k);
 
@@ -327,9 +358,10 @@ const H = {
         return rot;
       });
       S.satz = Array.from({ length: n }, (_, i) => cols.map((c) => c[i]));
-      this.phase("satz_vote", { s: S.satz.map((s) => s.map((q) => q.x)) });
+      const V_ = this.draw("schlag", I.schlagzeilen, n); S.zeilen = S.satz.map((s, i) => schlagzeile(V_[i], s.map((q) => q.x)));
+      this.phase("satz_vote", { s: S.zeilen });
     } else if (t === "satz_vote") {
-      const res = S.satz.map((s) => ({ s: s.map((q) => q.x), by: s.map((q) => q.by), v: 0 }));
+      const res = S.satz.map((s, i) => ({ s: S.zeilen[i], by: s.map((q) => q.by), v: 0 }));
       Object.values(A).forEach((i) => res[i].v++);
       res.forEach((r) => new Set(r.by.filter(Boolean)).forEach((id) => { this.give(id, r.v * 100); if (S.stat[id]) S.stat[id].satz += r.v; }));
       res.sort((a, b) => b.v - a.v);
@@ -362,7 +394,7 @@ const H = {
     best("naiv", "Kaufvertrag fürs Riesenrad", (n) => `${n}-mal auf puren Unsinn reingefallen`);
     best("lach", "Goldener Lachsack", (n) => `${n} Lacher bei der Kritzel-Post, die meisten davon unfreiwillig`);
     best("raten", "Adlerauge am Bande", (n) => `${n}-mal erkannt, was das sein sollte`);
-    best("satz", "Blech-Literaturpreis", (n) => `Mitschuld an Sätzen mit ${n} Stimmen`);
+    best("satz", "Blech-Literaturpreis", (n) => `Mitschuld an Schlagzeilen mit ${n} Stimmen`);
     S.players.forEach((p, i) => { if (!aw[p.id]) aw[p.id] = rest.pop() || I.award[0]; });
     S.say = line("finale");
     const d = {}; S.players.forEach((p, i) => d[p.id] = { a: aw[p.id], p: pro[i % pro.length] });
@@ -413,7 +445,7 @@ const Bots = {
       const n = this.n[id] = (this.n[id] || 0) + 1; this.due[id] = now + 1e9; let a;
       if (t === "lx_write") a = pick(wuerfelLuegen(d.w).filter((x) => !Object.values(S.acts).includes(x)));
       else if (t === "lx_vote") a = pick(S.opts.map((q, i) => q.by === id ? -1 : i).filter((i) => i >= 0));
-      else if (t === "satz_write") a = I.satzReserve.map(pick);
+      else if (t === "satz_write") a = I.satzReserve.map((L, f) => pick(L.filter((x) => !Object.values(S.acts).some((y) => y[f] === x))));
       else if (t === "satz_vote") a = rnd(d.s.length);
       else if (t === "kr_pick") a = pick(d.opts).w;
       else if (t === "po_text") a = d.step ? pick(["Ein Strichmännchen mit Problemen", "Opa nach dem dritten Raclette", "Jemand sucht die Fernbedienung", "Ein sehr trauriger Yogakurs", "Der Nachbar ohne Hose"]) : pick(I.ideen);
@@ -589,9 +621,9 @@ function screen() {
     case "lx_write": return `<h2 class="q">Leg die anderen rein! Erfinde, was das sein könnte:</h2><h1 class="huge">${h(d.w)}</h1>${draft.wahr ? `<p class="label pink" role="alert"><b>Pssst, das stimmt wirklich!</b> Verrate nichts und erfinde etwas Falsches.</p>` : ""}<label for="tx">Deine Lüge</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="z. B. ein Tanz, den man nur mit Gummistiefeln aufführt">${h(draft.x || "")}</textarea><button class="soft" data-a="idee">🎲 Lüge würfeln</button><button class="go" data-a="lie">Lüge abgeben</button>`;
     case "lx_vote": return `<h2 class="q">Was ist wirklich</h2><h1>${h(d.w)}?</h1><div class="list">${d.opts.map((o, i) => `<button class="label" data-a="act" data-n="${i}" ${d.own[id] === i ? "disabled" : ""}>${h(o)}${d.own[id] === i ? "<small>Deine eigene Lüge</small>" : ""}</button>`).join("")}</div>`;
     case "lx_r": return `<h2 class="q">Die Wahrheit über</h2><h1>${h(d.w)}</h1><div class="list">${d.res.map((r, i) => `<div class="label ${r.by === "wahr" || r.ok ? "gold" : ""}"><b>${r.by === "wahr" ? "Das stimmt wirklich" : r.ok ? `Stimmt auch, von ${nm(r.by)}` : r.by ? `Gelogen von ${nm(r.by)}` : "Gelogen von Horst Knaller"}</b><p>${h(r.x)}</p>${r.v.length ? `<div class="chips">${r.v.map((x) => chip(P(x))).join("")}</div>${isHost() && r.by && r.by !== "wahr" && !r.ok ? `<button class="soft auch" data-a="auch" data-n="${i}">Stimmt auch!</button>` : ""}` : `<small>Darauf fiel niemand rein.</small>`}</div>`.replace("Darauf fiel niemand rein.", r.by === "wahr" ? "Das wusste niemand. Bravo." : "Darauf fiel niemand rein.")).join("")}</div>${nextBtn()}`;
-    case "satz_write": return `<h1>Schreib vier Satzteile</h1><p class="sub">Sie landen in verschiedenen Sätzen.</p>${I.satzFelder.map((f, i) => `<label for="s${i}">${f.f}</label><input id="s${i}" class="sz" maxlength="45" autocomplete="off" placeholder="${f.b}" ${i ? "" : "data-focus"}>`).join("")}<button class="go" data-a="satz">Abgeben</button>`;
-    case "satz_vote": return `<h1>Welcher Satz ist der schlimmste Unfall?</h1><div class="list">${d.s.map((s, i) => `<button class="label satz" data-a="act" data-n="${i}">${h(s.join(" "))}.</button>`).join("")}</div>`;
-    case "satz_r": return `<h1>Der Totalschaden</h1><div class="list">${d.res.map((r, i) => `<div class="label ${!i && r.v ? "gold" : ""} satz">${h(r.s.join(" "))}.<div class="chips"><small>${r.v} ${r.v === 1 ? "Stimme" : "Stimmen"}, schuld: ${[...new Set(r.by)].map((x) => x ? nm(x) : "Horst").join(", ")}</small></div></div>`).join("")}</div>${nextBtn()}`;
+    case "satz_write": return `<h1>Futter für die Schlagzeilen</h1><p class="sub">Ein Wort reicht jeweils. Alles landet in verschiedenen Schlagzeilen.</p>${I.satzFelder.map((f, i) => `<label for="s${i}">${f.f}</label><input id="s${i}" class="sz" maxlength="45" autocomplete="off" placeholder="${f.b}" ${i ? "" : "data-focus"}>${i === 1 ? `<p id="gfh" class="label pink" role="alert" hidden></p>` : ""}`).join("")}<button class="go" data-a="satz">Abgeben</button>`;
+    case "satz_vote": return `<h1>Welche Schlagzeile ist der schlimmste Unfall?</h1><div class="list">${d.s.map((s, i) => `<button class="label satz" data-a="act" data-n="${i}">${fett(s)}</button>`).join("")}</div>`;
+    case "satz_r": return `<h1>Der Totalschaden</h1><div class="list">${d.res.map((r, i) => `<div class="label ${!i && r.v ? "gold" : ""} satz">${fett(r.s)}<div class="chips"><small>${r.v} ${r.v === 1 ? "Stimme" : "Stimmen"}, schuld: ${[...new Set(r.by)].map((x) => x ? nm(x) : "Horst").join(", ")}</small></div></div>`).join("")}</div>${nextBtn()}`;
     case "kr_pick": return d.who === me.id ? (done ? `<div class="mid"><h1>Gleich geht’s los</h1></div>` : `<h1>Du malst! Such dir etwas aus.</h1><div class="list">${d.opts.map((o) => `<button class="label" data-a="act" data-v="${h(o.w)}"><small>${h(o.g)}</small><b>${h(o.w)}</b></button>`).join("")}</div><button class="soft" data-a="neu">Andere Begriffe zeigen</button>`) : `<div class="mid"><div class="big">${EMO[P(d.who).em]}</div><h1>${nm(d.who)} malt gleich</h1><p class="sub">Senkt eure Erwartungen.</p></div>`;
     case "kr_draw": { const D = d.who === me.id, cv = `<canvas id="cv" width="800" height="800" class="${D ? "dr" : ""}" aria-label="Zeichenfläche"></canvas>`;
       if (D) return `<h2 class="q">Male:</h2><h1>${h(d.word)}</h1>${cv}${tools()}<ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`;
@@ -687,7 +719,7 @@ const A = {
   auch(b) { H.auch(+b.dataset.n); },
   lach(b) { const n = +b.dataset.n; if (role === "host") H.act(me.id, V.k, n); else send({ t: "act", id: me.id, k: V.k, a: n }); },
   lie() { const x = clean($("#tx").value); if (!x) return $("#tx").focus(); act(x); },
-  satz() { const v = [...document.querySelectorAll(".sz")], e = v.find((x) => !x.value.trim()); if (e) return e.focus(); act(v.map((x) => clean(x.value, 45))); },
+  satz() { const v = [...document.querySelectorAll(".sz")], e = v.find((x) => !x.value.trim()); if (e) return e.focus(); const g = $("#gfh"); if (!grundform(v[1].value) && g.hidden) { g.textContent = "Nimm lieber die Grundform, z. B. „tanzen“ statt „tanzt“. Sonst tippe noch mal auf Abgeben."; g.hidden = false; return v[1].focus(); } act(v.map((x) => clean(x.value, 45))); },
   passok() { passOk = true; paint(); },
   col(b) { Ink.color = b.dataset.v; Ink.w = Ink.color === "#ffffff" ? 45 : 9; document.querySelectorAll(".col").forEach((x) => x.setAttribute("aria-pressed", x === b)); },
   undo() { Ink.st.pop(); Ink.paint(); Ink.all(); }, clr() { Ink.st = []; Ink.paint(); Ink.all(); },
