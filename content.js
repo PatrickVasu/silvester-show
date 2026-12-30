@@ -354,16 +354,30 @@ window.INHALT = {
     ["Goldenes Handtuch", "für frühmorgendliche Liegenbesetzung"],
     ["Nobelpreis für Ausreden", "in der Kategorie „Stau“"]
   ],
-  // Sprüche von Moderator Horst Knaller. {n} = zufälliger Name
+  // Sprüche von Moderator Horst Knaller: [Aufnahme in audio/, Text]. Wer den Text ändert, braucht eine neue Aufnahme.
   knaller: {
-    lobby: ["Kommt rein, setzt euch, zieht die Schuhe aus. Nein, {n}, du nicht.", "Guten Abend! Ich bin Horst Knaller, und ich werde pro Lacher bezahlt. Also strengt euch an."],
-    hallo: ["Lest das kurz durch. Ich frage das später ab. Vor allem dich, {n}.", "Die Regeln sind so einfach, dass sogar ich sie nach dem dritten Sekt noch erklären kann."],
-    lexikon: ["Lügen haben kurze Beine. {n} kommt also bestens klar.", "Heute dürft ihr endlich ganz offiziell Unsinn erzählen. Manche üben ja schon das ganze Jahr."],
-    satz: ["Vier Zettel, kein Plan, null Verantwortung. Wie im Bundestag, nur mit Sekt.", "Keine Sorge, {n}, hier fällt es nicht auf, wenn du keinen Zusammenhang herstellst."],
-    kritzel: ["Kunst kommt von Können. Deshalb heißt das hier Kritzel-Katastrophe.", "{n} hat in der Schule beim Malen immer die Fenster offen gehabt. Aus Sicherheitsgründen."],
-    emoji: ["Früher hatten wir Hieroglyphen. Heute haben wir Tante Inges WhatsApp-Status.", "Wer hier gewinnt, versteht endlich die Nachrichten von {n}."],
-    post: ["Gleich wird aus einem harmlosen Satz ein Fall für die Versicherung.", "Falls {n} etwas malt: Bitte nicht in Panik geraten, das soll so."],
-    score: ["Der Punktestand! Bitte jetzt nicht weinen, {n}.", "Manche haben Punkte. Manche haben Charakter.", "Zwischenstand. Beschwerden bitte schriftlich an die Wand."],
-    finale: ["Das war die Show! Ihr wart ein wunderbares Publikum. Als Teilnehmer, na ja."]
-  }
+    lobby: [["lobby1", "Guten Abend! Ich bin Horst Knaller, und ich werde pro Lacher bezahlt. Also strengt euch an."]],
+    hallo: [["hallo1", "Die Regeln sind so einfach, dass sogar ich sie nach dem dritten Sekt noch erklären kann."]],
+    lexikon: [["lexikon1", "Heute dürft ihr endlich ganz offiziell Unsinn erzählen. Manche üben ja schon das ganze Jahr."], ["lexikon2", "Lügen haben kurze Beine. Für die meisten hier reicht das völlig."]],
+    emoji: [["emoji1", "Früher hatten wir Hieroglyphen. Heute haben wir Familiengruppen auf WhatsApp."], ["emoji2", "Emojis sagen mehr als tausend Worte. Meistens leider die falschen."]],
+    satz: [["satz1", "Vier Zettel, kein Plan, null Verantwortung. Wie im Bundestag, nur mit Sekt."], ["satz2", "Grammatik ist heute freiwillig. Sinn sowieso."]],
+    kritzel: [["kritzel1", "Kunst kommt von Können. Deshalb heißt das hier Kritzel-Katastrophe."], ["kritzel2", "Ihr malt jetzt. Ich entschuldige mich schon mal bei der Kunst."]],
+    post: [["post1", "Gleich wird aus einem harmlosen Satz ein Fall für die Versicherung."], ["post2", "Stille Post, nur mit Bildern. Das kann ja nur schiefgehen."]],
+    score: [["score1", "Manche haben Punkte. Manche haben Charakter."], ["score2", "Zwischenstand. Beschwerden bitte schriftlich an die Wand."], ["score3", "Zwischenstand. Wer hinten liegt, sucht sich schon mal eine Ausrede."]],
+    finale: [["finale1", "Das war die Show! Ihr wart ein wunderbares Publikum. Als Teilnehmer, na ja."]],
+    neujahr: [["neujahr1", "Frohes neues Jahr! Handys weg, Leute drücken!"]]
+  },
+  // Nur zu hören, wenn jemand mit diesem Namen mitspielt
+  knallerNamen: {
+    nico: [["nico1", "Nico ist auch da. Ich hatte ausdrücklich davon abgeraten."], ["nico2", "Nico, ich habe deine Antworten gelesen. Mein Therapeut jetzt auch."]],
+    jenny: [["jenny1", "Jenny guckt so unschuldig. Genau so fangen Krimis an."], ["jenny2", "Jenny spielt mit vollem Einsatz. Leider ohne Plan."]],
+    leo: [["leo1", "Leo heißt Löwe. Gebrüllt wird hier aber nur, wenn das WLAN ausfällt."], ["leo2", "Leo, das war mutig. Nicht gut, aber mutig."]],
+    kerstin: [["kerstin1", "Kerstin, bitte leise lachen. Beim letzten Mal kam der Katastrophenschutz."], ["kerstin2", "Kerstin hat eine Strategie. Sie verrät sie keinem. Auch sich selbst nicht."]],
+    peter: [["peter1", "Peter, falls du etwas nicht verstehst: einfach nicken. Machen die anderen auch."], ["peter2", "Peter ist wie guter Wein. Er liegt viel und wird ungern geschüttelt."]],
+    frank: [["frank1", "Frank und frei, heißt es. Frank ist da. Frei habe ich erst morgen."], ["frank2", "Frank, kleiner Tipp: Das Handy richtig herum halten hilft."]],
+    christiane: [["christiane1", "Christiane ist heute die Stimme der Vernunft. Also bitte Ton aus."], ["christiane2", "Christiane lächelt so freundlich. Ich würde die Punkte nachzählen."]],
+    patrick: [["patrick1", "Patrick hat das hier organisiert. Beschwerden bitte direkt an ihn."], ["patrick2", "Patrick kennt das Spiel schon. Wenn er trotzdem verliert, wird es richtig schön."]],
+    david: [["david1", "David gegen Goliath kennt ihr. Heute ist Goliath ein Touchscreen."], ["david2", "David, deine Bilder hängen bald im Museum. Abteilung Unfälle."]]
+  },
+  namenAuch: { niko: "nico", jennifer: "jenny" }
 };

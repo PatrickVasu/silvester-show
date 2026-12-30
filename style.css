@@ -99,3 +99,4 @@ dialog{border:0;background:var(--glas);color:#fff;border-radius:8px;padding:22px
 .schritte{list-style:none;padding:0;counter-reset:s;display:grid;gap:14px}
 .schritte li{counter-increment:s;display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:start;font-size:1.1rem;line-height:1.35}
 .schritte li::before{content:counter(s);font-family:Bagel;font-size:1.25rem;line-height:38px;text-align:center;background:var(--gold);color:var(--tinte);border-radius:50%;height:38px}
+.knaller figcaption p+p{margin-top:8px}

@@ -113,7 +113,37 @@ const SPIELE = {
   kritzel: { n: "Kritzel-Katastrophe", s: ["Einer sucht sich einen Begriff aus und malt ihn auf dem Handy.", "Alle anderen sehen live zu und tippen, was es sein soll.", "Es muss fast der genaue Wortlaut sein. Beim Malen sind Buchstaben verboten."], p: "Je schneller geraten, desto mehr Punkte. Auch fürs Malen gibt es welche." },
   post: { n: "Kritzel-Post", s: ["Jeder schreibt einen verrückten Satz.", "Der Nächste malt ihn. Der Übernächste sieht nur das Bild und beschreibt es. So geht es reihum.", "Am Ende blättern wir durch, was aus den Sätzen geworden ist. Tippt auf 😂, wenn ihr lachen müsst."], p: "50 Punkte für jeden, der über deinen Beitrag lacht." }
 };
-const line = (k) => { const ps = S.players; return pick(I.knaller[k]).replace("{n}", ps.length ? pick(ps).name : "Horst"); };
+// Horst merkt sich über Runden hinweg, was er schon gesagt hat
+const Horst = {
+  el: null, liste: [],
+  frei(L) { // am seltensten gesagter Spruch, nie zweimal hintereinander derselbe
+    const z = store.get("horst") || {}, n = (x) => z[x[0]] || 0, min = Math.min(...L.map(n)), x = pick(L.filter((y) => n(y) === min));
+    z[x[0]] = min + 1; store.set("horst", z); return x;
+  },
+  offen() { // Mitspieler mit eigenen Sprüchen, die in dieser Show noch nicht dran waren
+    const da = new Set(S.players.filter((p) => H.on(p)).map((p) => { const v = p.name.toLowerCase().split(/[^a-zäöüß]+/)[0]; return I.namenAuch[v] || v; }));
+    return Object.keys(I.knallerNamen).filter((n) => da.has(n) && !(S.dran || []).includes(n));
+  },
+  name() { const o = this.offen(); if (!o.length) return null; const n = pick(o); (S.dran ||= []).push(n); return this.frei(I.knallerNamen[n]); },
+  sagt(k) {
+    const out = [];
+    if (k === "score") { // so verteilt, dass jeder bis zum Finale einmal drankommt
+      const rest = S.steps.slice(S.i).filter((x) => x.s === "score").length;
+      out.push(this.offen().length > rest ? this.name() : this.frei(I.knaller.score), this.name());
+    } else { out.push(this.frei(I.knaller[k])); if (k === "hallo") out.push(this.name()); }
+    return out.filter(Boolean);
+  },
+  // Ton: ein einziges Audio-Element, das beim ersten Tippen freigeschaltet wird (nötig für iPhones)
+  spiel(L) { if (!S || !S.voice) return; this.stopp(); this.liste = L.map((x) => x[0]); this.weiter(); },
+  weiter() {
+    const id = this.liste.shift(); if (!id) return;
+    if (!this.el) { this.el = new Audio(); this.el.onended = () => setTimeout(() => this.weiter(), 350); this.el.onerror = () => this.weiter(); }
+    this.el.src = "audio/" + id + ".mp3"; const p = this.el.play(); if (p) p.catch(() => {});
+  },
+  stopp() { this.liste = []; if (this.el) this.el.pause(); },
+  laden() { [...Object.values(I.knaller), ...Object.values(I.knallerNamen)].flat().forEach((x, i) => setTimeout(() => fetch("audio/" + x[0] + ".mp3").catch(() => {}), 400 + i * 120)); }
+};
+const line = (k) => Horst.sagt(k);
 
 const H = {
   create(mode) {
@@ -121,9 +151,9 @@ const H = {
     code = mode === "pass" ? "----" : Array.from({ length: 4 }, () => A[rnd(A.length)]).join("");
     role = mode === "pass" ? "pass" : "host";
     S = { mode, code, players: [], ph: { k: uid(), type: "lobby", d: {} }, done: [], active: [], end: null, left: null, paused: false,
-      games: mode === "pass" ? ["lexikon", "satz"] : ["lexikon", "emoji", "satz", "kritzel", "post"], len: "normal", slow: true, used: store.get("used") || {}, stat: {}, at: Date.now() };
+      games: mode === "pass" ? ["lexikon", "satz"] : ["lexikon", "emoji", "satz", "kritzel", "post"], len: "normal", slow: true, voice: true, used: store.get("used") || {}, stat: {}, at: Date.now() };
     if (mode !== "pass") this.add(me.id, me.name, me.em);
-    S.say = line("lobby");
+    S.say = line("lobby"); Horst.laden(); Horst.spiel(S.say);
     connect(); this.sync();
   },
   resume(s) { S = s; code = s.code; role = s.mode === "pass" ? "pass" : "host"; if (S.end) { S.left = Math.max(5000, S.end - Date.now()); S.end = null; S.paused = true; } S.players.forEach((p) => p.seen = Date.now()); connect(); this.sync(); },
@@ -192,7 +222,7 @@ const H = {
       st.push({ s: "score" });
     }
     st.pop(); st.push({ s: "finale" });
-    S.steps = st; S.i = -1; S.krDone = [];
+    S.steps = st; S.i = -1; S.dran = []; S.krDone = [];
     S.players.forEach((p) => { p.score = 0; S.stat[p.id] = { luege: 0, naiv: 0, lach: 0, raten: 0, satz: 0 }; });
     this.next();
   },
@@ -219,7 +249,7 @@ const H = {
       S.offered = [];
       this.phase("kr_pick", { who: p.id, opts: this.words() }, [p.id]);
     }
-    if (S.voice && ["hallo", "intro", "score", "finale"].includes(s.s)) speak(S.say);
+    if (S.voice && ["hallo", "intro", "score", "finale"].includes(s.s)) Horst.spiel(S.say);
   },
   // Aus jeder Gruppe ein Begriff; schon gemalte und gerade abgelehnte kommen nicht wieder
   words() {
@@ -354,7 +384,6 @@ const H = {
   finish() { send({ t: "end" }); store.del("host"); setTimeout(() => toHome(), 150); }
 };
 function pushState() { if (role === "host" && S) send({ t: "state", v: H.view() }); }
-function speak(t) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "de-DE"; u.rate = 1.02; u.pitch = 0.8; speechSynthesis.speak(u); } catch {} }
 
 // ---------------------------------------------------------------- Aktionen der Spieler
 let pend = null, draft = {}, pendT = 0;
@@ -430,6 +459,7 @@ const Ink = {
 // ---------------------------------------------------------------- Ansicht
 let shown = "";
 function setView(v) {
+  if (!Array.isArray(v.say)) v.say = v.say ? [["", v.say]] : []; // Runden aus einer älteren Version
   const neu = !V || V.k !== v.k;
   V = v;
   if (neu) { if (v.type !== "kr_r") Ink.reset(v.k); pend = null; draft = {}; }
@@ -443,7 +473,7 @@ const P = (id) => V.players.find((p) => p.id === id) || { name: "Jemand", em: 0,
 const nm = (id) => h(P(id).name);
 const chip = (p, x = "") => `<span class="chip ${x}"><i>${EMO[p.em] || "🦄"}</i>${h(p.name)}</span>`;
 const isHost = () => role === "host" || role === "pass";
-const knaller = () => `<figure class="knaller"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="#FFD9B0"/><path d="M9 30C8 10 26 4 34 7c14-3 24 9 21 23-5-3-8-9-9-13-9 6-24 4-30 1-2 4-4 9-7 12Z" fill="#5A2A12"/><circle cx="24" cy="33" r="3" fill="#10261E"/><circle cx="41" cy="33" r="3" fill="#10261E"/><path d="M18 43c5-5 11-4 14-1 3-3 9-4 14 1-5 4-11 3-14 0-3 3-9 4-14 0Z" fill="#5A2A12"/><path d="m32 57-11-6v13l11-5 11 5V51Z" fill="#E8347A"/></svg><figcaption>${h(V.say)}</figcaption></figure>`;
+const knaller = () => `<figure class="knaller"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="#FFD9B0"/><path d="M9 30C8 10 26 4 34 7c14-3 24 9 21 23-5-3-8-9-9-13-9 6-24 4-30 1-2 4-4 9-7 12Z" fill="#5A2A12"/><circle cx="24" cy="33" r="3" fill="#10261E"/><circle cx="41" cy="33" r="3" fill="#10261E"/><path d="M18 43c5-5 11-4 14-1 3-3 9-4 14 1-5 4-11 3-14 0-3 3-9 4-14 0Z" fill="#5A2A12"/><path d="m32 57-11-6v13l11-5 11 5V51Z" fill="#E8347A"/></svg><figcaption>${V.say.map((x) => `<p>${h(x[1])}</p>`).join("")}</figcaption></figure>`;
 const schritte = (l) => `<ol class="schritte">${l.map((x) => `<li>${x}</li>`).join("")}</ol>`;
 const nextBtn = (t = "Weiter") => isHost() ? `<button class="go" data-a="next">${t}</button>` : `<p class="hint">Weiter geht es, wenn der Gastgeber tippt.</p>`;
 
@@ -547,7 +577,7 @@ function lobby() {
   return `${pass ? `<h1>Wer spielt mit?</h1><form id="pf" class="row"><input id="pn" maxlength="14" autocomplete="off" placeholder="Name" aria-label="Name" data-focus><button class="go">Dazu</button></form>` :
     H_ ? `<h2 class="q">Zum Mitspielen scannen oder Code eintippen</h2><div class="ticket"><div class="qr">${qr}</div><div class="cd">${V.code}</div></div><button class="soft" data-a="share">Link verschicken</button>` : `<div class="mid"><h1>Du bist drin!</h1><p class="sub">Gleich geht’s los. Lass die Seite offen.</p></div>`}
   <h2>Mit dabei</h2><ul id="lp"></ul>${knaller()}
-  ${H_ ? `<button id="startb" class="go" data-a="start">Show starten</button><details><summary>Show einstellen</summary><p class="lb">Spiele</p><div class="togs">${tg("g:lexikon", "Lügen-Lexikon")}${pass ? "" : tg("g:emoji", "Emoji-Rätsel")}${tg("g:satz", "Satz-Unfall")}${pass ? "" : tg("g:kritzel", "Kritzel-Katastrophe") + tg("g:post", "Kritzel-Post")}</div><p class="lb">Länge</p><div class="togs">${tg("len:kurz", "Kurz")}${tg("len:normal", "Normal")}${tg("len:lang", "Lang")}</div>${pass ? "" : `<p class="lb">Tempo</p><div class="togs">${tg("slow:true", "Gemütlich")}${tg("slow:false", "Flott")}</div>`}<p class="lb">Moderator</p><div class="togs">${tg("voice:1", "Horst laut sprechen lassen")}</div></details>` : ""}`;
+  ${H_ ? `<button id="startb" class="go" data-a="start">Show starten</button><details><summary>Show einstellen</summary><p class="lb">Spiele</p><div class="togs">${tg("g:lexikon", "Lügen-Lexikon")}${pass ? "" : tg("g:emoji", "Emoji-Rätsel")}${tg("g:satz", "Satz-Unfall")}${pass ? "" : tg("g:kritzel", "Kritzel-Katastrophe") + tg("g:post", "Kritzel-Post")}</div><p class="lb">Länge</p><div class="togs">${tg("len:kurz", "Kurz")}${tg("len:normal", "Normal")}${tg("len:lang", "Lang")}</div>${pass ? "" : `<p class="lb">Tempo</p><div class="togs">${tg("slow:true", "Gemütlich")}${tg("slow:false", "Flott")}</div>`}<p class="lb">Moderator</p><div class="togs">${tg("voice:1", "Horst spricht laut")}</div></details>` : ""}`;
 }
 
 // ---------------------------------------------------------------- Startseite
@@ -561,7 +591,7 @@ function home(msg = "") {
   <form id="jf"><label for="cd">Code der Runde</label><div class="row"><input id="cd" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${hash}" placeholder="ABCD"><button class="go">Mitspielen</button></div></form>
   ${hash ? "" : `<div class="two"><button class="soft" data-a="host">Neue Runde eröffnen</button><button class="soft" data-a="pass">Mit nur einem Handy</button></div>`}`;
 }
-function toHome(msg) { leaveChannel(); role = null; S = null; V = null; pend = null; store.del("room"); history.replaceState(null, "", location.pathname); document.body.classList.remove("ingame"); home(msg); }
+function toHome(msg) { Horst.stopp(); leaveChannel(); role = null; S = null; V = null; pend = null; store.del("room"); history.replaceState(null, "", location.pathname); document.body.classList.remove("ingame"); home(msg); }
 function name() { const n = clean($("#nm").value, 14); if (!n) { $("#nm").focus(); $("#nm").classList.add("bad"); return false; } me.name = n; store.set("me", me); return true; }
 let joinT;
 function join(c) {
@@ -576,7 +606,7 @@ const midnight = () => { const n = new Date(); return new Date(n.getFullYear() +
 function overlay() {
   const n = Date.now(), left = midnight() - n;
   if (left < 60000 && !partyOff) { party = 1; if (role === "host" && S && !S.paused) H.pause(true); }
-  if (party && new Date(n).getMonth() === 0 && party !== 2 && !partyOff) { party = 2; over.dataset.m = ""; }
+  if (party && new Date(n).getMonth() === 0 && party !== 2 && !partyOff) { party = 2; over.dataset.m = ""; if (S) Horst.spiel(I.knaller.neujahr); }
   let m = "";
   if (party === 2) m = "ny"; else if (party === 1) m = "cd"; else if (V && V.paused) m = "ps" + isHost();
   if (over.dataset.m !== m) {
@@ -599,7 +629,7 @@ const A = {
   resume() { const s = store.get("host"); if (s) { H.resume(s); wake(); } },
   em(b) { me.em = +b.dataset.v; store.set("me", me); document.querySelectorAll(".emos button").forEach((x, i) => x.setAttribute("aria-pressed", i === me.em)); },
   start() { if (S.players.length >= 3 && S.games.length) H.start(); },
-  set(b) { const [a, x] = b.dataset.set.split(":"); if (a === "g") { const all = ["lexikon", "emoji", "satz", "kritzel", "post"], s = new Set(S.games); s.has(x) ? s.delete(x) : s.add(x); S.games = all.filter((g) => s.has(g)); } if (a === "len") S.len = x; if (a === "slow") S.slow = x === "true"; if (a === "voice") { S.voice = !S.voice; if (S.voice) speak(S.say); } H.sync(); },
+  set(b) { const [a, x] = b.dataset.set.split(":"); if (a === "g") { const all = ["lexikon", "emoji", "satz", "kritzel", "post"], s = new Set(S.games); s.has(x) ? s.delete(x) : s.add(x); S.games = all.filter((g) => s.has(g)); } if (a === "len") S.len = x; if (a === "slow") S.slow = x === "true"; if (a === "voice") { S.voice = !S.voice; if (S.voice) Horst.spiel(S.say); else Horst.stopp(); } H.sync(); },
   kick(b) { const id = b.dataset.v; (S.ban ||= []).push(id); send({ t: "kick", id }); H.bye(id); },
   async share() { const d = { title: "Die Silvester-Show", text: `Spiel mit! Code ${V.code}`, url: link() }; try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(link()); toast("Link kopiert"); } } catch {} },
   next() { if (!V || S.ph.k !== V.k || Date.now() - (A.lt || 0) < 400) return; A.lt = Date.now(); H.advance(); },
