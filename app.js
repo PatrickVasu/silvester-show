@@ -223,7 +223,7 @@ const H = {
     return out;
   },
   start() {
-    const L = { kurz: [3, 1, 3, 4], normal: [5, 2, 5, 6], lang: [8, 3, 8, 10] }[S.len];
+    const L = { kurz: [3, 2, 3, 4], normal: [5, 4, 5, 6], lang: [8, 6, 8, 10] }[S.len];
     const st = [{ s: "hallo" }];
     for (const g of S.games) {
       st.push({ s: "intro", g });
