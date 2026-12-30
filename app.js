@@ -116,9 +116,12 @@ const SPIELE = {
 // Horst merkt sich über Runden hinweg, was er schon gesagt hat
 const Horst = {
   el: null, liste: [],
-  frei(L) { // am seltensten gesagter Spruch, nie zweimal hintereinander derselbe
-    const z = store.get("horst") || {}, n = (x) => z[x[0]] || 0, min = Math.min(...L.map(n)), x = pick(L.filter((y) => n(y) === min));
-    z[x[0]] = min + 1; store.set("horst", z); return x;
+  zahl: null, // auch ohne Browserspeicher (z. B. privater Modus) im Gedächtnis
+  frei(L) { // nie doppelt in einer Show, solange es noch andere gibt, sonst der am seltensten gesagte
+    const z = this.zahl ||= store.get("horst") || {}, war = S.gesagt ||= [], n = (x) => z[x[0]] || 0;
+    let P = L.filter((x) => !war.includes(x[0])); if (!P.length) P = L.length > 1 ? L.filter((x) => x[0] !== war[war.length - 1]) : L;
+    const min = Math.min(...P.map(n)), x = pick(P.filter((y) => n(y) === min));
+    z[x[0]] = n(x) + 1; war.push(x[0]); store.set("horst", z); return x;
   },
   offen() { // Mitspieler mit eigenen Sprüchen, die in dieser Show noch nicht dran waren
     const da = new Set(S.players.filter((p) => H.on(p)).map((p) => { const v = p.name.toLowerCase().split(/[^a-zäöüß]+/)[0]; return I.namenAuch[v] || v; }));
@@ -127,9 +130,10 @@ const Horst = {
   name() { const o = this.offen(); if (!o.length) return null; const n = pick(o); (S.dran ||= []).push(n); return this.frei(I.knallerNamen[n]); },
   sagt(k) {
     const out = [];
-    if (k === "score") { // so verteilt, dass jeder bis zum Finale einmal drankommt
-      const rest = S.steps.slice(S.i).filter((x) => x.s === "score").length;
-      out.push(this.offen().length > rest ? this.name() : this.frei(I.knaller.score), this.name());
+    if (k === "score") { // zuerst Mitspieler, die noch nicht dran waren, danach bunt gemischt
+      const rest = S.steps.slice(S.i).filter((x) => x.s === "score").length, o = this.offen().length;
+      if (o) { out.push(this.name()); if (o > rest) out.push(this.name()); }
+      else out.push(this.frei([...I.knaller.score, ...(S.dran || []).flatMap((n) => I.knallerNamen[n])]));
     } else { out.push(this.frei(I.knaller[k])); if (k === "hallo") out.push(this.name()); }
     return out.filter(Boolean);
   },
@@ -222,7 +226,7 @@ const H = {
       st.push({ s: "score" });
     }
     st.pop(); st.push({ s: "finale" });
-    S.steps = st; S.i = -1; S.dran = []; S.krDone = [];
+    S.steps = st; S.i = -1; S.dran = []; S.gesagt = []; S.krDone = [];
     S.players.forEach((p) => { p.score = 0; S.stat[p.id] = { luege: 0, naiv: 0, lach: 0, raten: 0, satz: 0 }; });
     this.next();
   },
