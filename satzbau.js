@@ -5,8 +5,10 @@ window.Satzbau = (() => {
 const gross = (x) => /^[a-z][A-Z]/.test(x) ? x : x.charAt(0).toUpperCase() + x.slice(1), klein = (x) => x.charAt(0).toLowerCase() + x.slice(1);
 const menge = (s) => new Set(s.split(" "));
 let G = null;
+// Ergänzungen zum Wörterbuch
+const EXTRA = { m: "akkuschrauber bestatter krampus bh blasebalg haggis gin döner tacker glühwein wackeldackel vokuhila", n: "mett sushi lakritz navi megafon karaoke poker lotto klopapier bidet", f: "umkleide vuvuzela hotline müllkippe müllhalde alexa luftgitarre", v: "proktologe", w: "oligarch" };
 function genus(wort) { // m, f, n, p (Mehrzahl), w/v (männlich mit -en/-n) oder null
-  if (!G) { if (!window.GENUS) return null; G = new Map(); for (const [g, l] of Object.entries(window.GENUS)) for (const x of l.split(" ")) G.set(x, g); }
+  if (!G) { if (!window.GENUS) return null; G = new Map(); for (const [g, l] of Object.entries(window.GENUS)) for (const x of l.split(" ")) G.set(x, g); for (const [g, l] of Object.entries(EXTRA)) for (const x of l.split(" ")) G.set(x, g); }
   const x = wort.toLowerCase().split("-").pop(); if (G.has(x)) return G.get(x);
   let i = 2; // zusammengesetzte Wörter: das längste bekannte Ende zählt
   for (; i <= x.length - 5; i++) { const g = G.get(x.slice(i)); if (g) return g; }
@@ -83,10 +85,10 @@ function verb(x) { // immer als Wortgruppe mit Grundform am Ende: „in der Nase
   let w = worte(x.replace(/^(zu|beim|das|sich)\s+/i, ""));
   if (w.length > 1 && gebeugt(w[0])) w.push(w.shift());
   const l = w[w.length - 1], g = genus(l);
-  if (/^[A-ZÄÖÜ]/.test(l) && g && g !== "n" || (!endung(l) && !gebeugt(l) && g)) w.push(/(ball|tennis|golf|schach|karten|poker|billard|skat|gitarre|klavier|lotto)$/i.test(l) ? "spielen" : "machen");
+  if (/^[A-ZÄÖÜ]/.test(l) && g && g !== "n" && !(w.length === 1 && endung(l) && !/^(spielkarten|karten)$/i.test(l)) || (!endung(l) && !gebeugt(l) && g)) w.push(/(ball|tennis|golf|schach|karten|poker|billard|skat|gitarre|klavier|lotto)$/i.test(l) ? "spielen" : "machen");
   else if (!endung(l)) w[w.length - 1] = gebeugt(l) ? l.replace(/e?t$/, "") + "en" : l;
   if (w.length === 1 && !endung(w[0])) w.push("machen");
-  return w.map((y, i) => i === w.length - 1 ? klein(y) : i === 0 && !genus(y) ? klein(y) : y);
+  return w.map((y, i) => i === w.length - 1 ? klein(y) : i === 0 && (!genus(y) || /^schlafen$/i.test(y)) ? klein(y) : y);
 }
 const inf = (x) => verb(x).join(" ");
 function hauptwort(x) { // „In-der-Nase-Bohren“; „Yoga machen“ wird wieder zu „Yoga“
@@ -96,16 +98,17 @@ function hauptwort(x) { // „In-der-Nase-Bohren“; „Yoga machen“ wird wied
 }
 
 // ---- Orte
-const AUF = /(klo|toilette|wc|örtchen|autobahn|balkon|dach|friedhof|bauernhof|platz|raststätte|party|feier|hochzeit|(weihnachts|floh|wochen|jahr|trödel)markt|kirmes|rummel|fest|insel|mond|straße|strasse|berg|alm|wiese|schiff|sofa|couch|tisch|stuhl|baustelle|terrasse|reeperbahn|beerdigung|konzert|dachboden|traktor|motorrad|fähre|bühne)$/i;
-const AN = /(strand|meer|haltestelle|tankstelle|bahnhof|flughafen|pol|ballermann|kiosk|imbiss|theke|buffet|büffet|ampel|kasse|grenze|fluss|tresen|pool|(^|bagger|boden|stau|bade)see)$/i;
+const AUF = /(klo|toilette|wc|örtchen|autobahn|balkon|dach|friedhof|bauernhof|platz|raststätte|party|feier|hochzeit|(weihnachts|floh|wochen|jahr|trödel)markt|kirmes|rummel|fest|insel|mond|straße|strasse|berg|alm|wiese|schiff|sofa|couch|tisch|stuhl|baustelle|terrasse|reeperbahn|beerdigung|konzert|dachboden|traktor|motorrad|fähre|bühne|kippe|müllhalde|fischmarkt)$/i;
+const AN = /(strand|meer|haltestelle|tankstelle|bahnhof|flughafen|pol|ballermann|kiosk|imbiss|theke|buffet|büffet|ampel|kasse|grenze|fluss|tresen|(^|swimming)pool|(^|bagger|boden|stau|bade|nord|ost)see)$/i;
 const BEI = /(arzt|friseur|frisör|bäcker|metzger|nachbar|nachbarn|urologe|urologen|psychiater|chef|optiker|schwiegermutter|schwiegereltern|tierärztin|ärztin)$/i;
 const LADEN = menge("aldi lidl rewe edeka penny netto ikea obi dm rossmann kaufland toom bauhaus mcdonalds mcdonald's burgerking saturn mediamarkt amazon norma hornbach kik deichmann douglas zara");
 const INSELN = menge("mallorca malle ibiza sylt rügen kreta hawaii teneriffa borkum norderney fehmarn usedom gran bali kuba korsika sardinien sizilien wangerooge helgoland");
 const LAND_F = menge("schweiz türkei ukraine slowakei mongolei"), LAND_P = menge("usa niederlande alpen");
+const NAMEN = menge("deutschland italien österreich frankreich spanien portugal griechenland kroatien polen dänemark schweden norwegen finnland island irland england schottland holland belgien ungarn tschechien rumänien bulgarien albanien russland ägypten marokko tunesien thailand vietnam china japan indien australien neuseeland amerika kanada brasilien mexiko argentinien dubai europa afrika asien sibirien grönland bayern sachsen thüringen hessen brandenburg niedersachsen schwaben tirol südtirol berlin hamburg münchen köln frankfurt stuttgart düsseldorf leipzig dresden hannover bremen nürnberg bielefeld dortmund essen duisburg bochum wuppertal bonn münster mannheim karlsruhe kassel erfurt weimar jena magdeburg rostock schwerin kiel lübeck potsdam chemnitz gera zwickau cottbus mainz wiesbaden trier saarbrücken ulm augsburg regensburg würzburg heidelberg freiburg oldenburg osnabrück göttingen braunschweig wolfsburg paderborn buxtehude castrop-rauxel wien salzburg graz innsbruck zürich bern basel genf paris london rom venedig mailand neapel barcelona madrid lissabon amsterdam brüssel prag warschau budapest kopenhagen oslo stockholm helsinki athen istanbul antalya moskau tokio tschernobyl hollywood disneyland");
 const UMSTAND = /^(daheim|zuhause|überall|nirgendwo|nirgends|draußen|drinnen|oben|unten|hier|dort|nebenan|irgendwo)$/i;
 function wo(x, namen) {
   const t = x.split(/\s+/); if (PRAEP.has(t[0].toLowerCase()) || UMSTAND.test(t[0]) || /^zu$/i.test(t[0])) return klein(x);
-  const l = x.toLowerCase(); if (LAND_F.has(l)) return "in der " + gross(x); if (LAND_P.has(l)) return "in den " + (l === "usa" ? "USA" : l === "niederlande" ? "Niederlanden" : gross(x));
+  const l = x.toLowerCase(); if (NAMEN.has(l) || /^(new york|las vegas|los angeles|bad \S+|sankt \S+)$/.test(l)) return "in " + x.split(" ").map(gross).join(" "); if (INSELN.has(l)) return "auf " + gross(x); if (LAND_F.has(l)) return "in der " + gross(x); if (LAND_P.has(l)) return "in den " + (l === "usa" ? "USA" : l === "niederlande" ? "Niederlanden" : gross(x));
   const o = np(x, namen), h = o.name || o.noun, kopf = h.toLowerCase().split(" ")[0];
   if (o.name) return (LADEN.has(kopf) || KIN.has(kopf) || VOR.has(kopf) || TITEL.has(kopf) ? "bei " : INSELN.has(kopf) ? "auf " : "in ") + beuge(o, "D");
   const p = BEI.test(h) ? "bei" : AUF.test(h) ? "auf" : AN.test(h) ? "an" : "in", s = p + " " + beuge(o, "D");
