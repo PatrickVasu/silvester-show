@@ -69,9 +69,23 @@ window.INHALT = {
     ["Raclette-Grill", "Tiefkühlpizza", "aufblasbarer Flamingo", "Fritteuse", "Heizdecke", "Gebiss", "Gartenzwerg", "Toaster"],
     ["Dixi-Klo", "Kreisverkehr", "Volkshochschule", "Wartezimmer beim Urologen", "Baumarkt", "Sauna", "Autobahnraststätte", "Schrebergarten"]
   ],
-  // {0} Wer, {1} Tätigkeit als Hauptwort („Tanzen“), {2} Ding, {3} Ort.
-  // Wer und Ding stehen immer im Nominativ und ohne Verb daneben, damit Einzahl, Mehrzahl und einzelne Wörter passen.
-  schlagzeilen: [
+  // Vorlagen für den Satz-Unfall. Platzhalter erklärt satzbau.js. „Satz“ kommt jedes zweite Mal, der Rest reihum.
+  textsorten: {
+    "Satz": [
+      "{0N} {0:will|wollen} heimlich {wo} mit {2D} {inf}.",
+      "Beim {1} {wo} {0:hat|haben} {0N} aus Versehen {2A} verschluckt.",
+      "{0N} {0:darf|dürfen} {wo} nie wieder {inf}, weil {2N} sich beschwert {2:hat|haben}.",
+      "{wo} {0:hat|haben} {0N} {2A} geheiratet und {0:möchte|möchten} jetzt nur noch {inf}.",
+      "{0N} {0:kann|können} nur {inf}, wenn {2N} dabei {2:zuschaut|zuschauen}, am liebsten {wo}.",
+      "Seit {0N} {wo} mit {2D} beim {1} erwischt {0:wurde|wurden}, spricht niemand mehr darüber.",
+      "{0N} {0:hat|haben} {2A} verklagt, nur weil man {wo} nicht {inf} darf.",
+      "{0N} {0:sucht|suchen} {wo} jemanden zum {1}, aber es {2:meldet|melden} sich nur {2N}.",
+      "Weil {0N} unbedingt {inf} {0:wollte|wollten}, ist {wo} jetzt alles kaputt, sogar {2N}.",
+      "Nach drei Sekt {0:fängt|fangen} {0N} {wo} an, {2A} zu küssen. Das nennt man dann {1}.",
+      "Früher {0:war|waren} {0N} normal. Dann kam das {1} {wo}, und seitdem {2:schläft|schlafen} {2N} mit im Bett.",
+      "{0N} {0:behauptet|behaupten}, dass {2N} {wo} besser {inf} {2:kann|können} als jeder Mensch."
+    ],
+    "Schlagzeile": [
     "{0} beim {1} erwischt! {2} unter Schock. Tatort: {3}",
     "Polizei ratlos: {0} nach stundenlangem {1} verhaftet, {2} weiter auf der Flucht. Zuletzt gesehen: {3}",
     "Liebes-Sensation beim {1}: {0} und {2} frisch verlobt! Hochzeit: {3}",
@@ -82,7 +96,29 @@ window.INHALT = {
     "Skandal-Video vom {1} aufgetaucht! Hauptrolle: {0}. Nebenrolle: {2}. Drehort: {3}",
     "Neuer Trend: {1} ohne Hose! {0} begeistert, {2} traumatisiert. Treffpunkt: {3}",
     "Wunder beim {1}: {0} plötzlich zehn Jahre jünger, {2} schwanger. Wallfahrtsort: {3}"
-  ],
+    ],
+    "Kleinanzeige": [
+      "Zu verschenken: {2}, kaum benutzt. Vorbesitzer: {0}. Abholung: {3}. Zum {1} nicht mehr geeignet!",
+      "Suche Partner zum {1}. Bitte mitbringen: {2}. Treffpunkt: {3}. Gezeichnet: {0}.",
+      "Tausche {2} gegen {0}. Übergabe: {3}. Bitte kein {1} am Telefon!"
+    ],
+    "Durchsage": [
+      "Achtung, eine Durchsage! {0} bitte sofort zum Ausgang. {1} ist hier nicht gestattet. Fundsache: {2}. Fundort: {3}.",
+      "Gesucht wird: {0}. Zuletzt gesehen beim {1}. Besonderes Kennzeichen: {2}. Vermuteter Aufenthalt: {3}."
+    ],
+    "Horoskop": [
+      "Glücksbringer: {2}. Glücksort: {3}. Große Liebe: {0}. Unbedingt vermeiden: {1}.",
+      "2027 wird dein Jahr! Karriere: {1}. Gesundheit: {2}. Urlaub: {3}. Und wer macht dir schöne Augen? {0}."
+    ],
+    "Polizeibericht": [
+      "Verdächtiger: {0}. Tatwaffe: {2}. Tatort: {3}. Motiv: zu viel {1}.",
+      "Festgenommen: {0}. Vorwurf: gewerbsmäßiges {1}. Beweisstück: {2}. Fluchtversuch gescheitert: {3}."
+    ],
+    "Kinotipp": [
+      "Neu im Kino: „{0} und das große {1}“. In der Hauptrolle: {2}. Gedreht: {3}.",
+      "Der Horrorfilm des Jahres: „{1} 2“. Diesmal trifft es: {0}. Der Mörder: {2}. Schauplatz: {3}."
+    ]
+  },
   // [Begriff, wichtige Wortteile für den Hinweis „fast!“; | trennt gleichwertige]
   kritzel: {
     "Völliger Quatsch": [
