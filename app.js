@@ -201,7 +201,7 @@ const Horst = {
       const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), 16000);
       try {
         const a = await fetch(SB_URL + "/functions/v1/horst", { method: "POST", signal: ab.signal, headers: { ...this.kopf, "Content-Type": "application/json" }, body: JSON.stringify({ text: t, art }) });
-        if (!a.ok) throw new Error("stimme"); this.fehler = 0; return URL.createObjectURL(await a.blob());
+        if (!a.ok) throw new Error("stimme"); this.fehler = 0; return URL.createObjectURL(await window.Lautstaerke.angleichen(await a.blob()));
       } catch { this.fehler++; this.cache.delete(t); return null; } finally { clearTimeout(uhr); }
     })());
     return this.cache.get(t);
