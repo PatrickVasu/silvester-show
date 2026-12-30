@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------- Grundlagen
 const SB_URL = "https://gpmfxmdxvmlbkgtntlsz.supabase.co";
 const SB_KEY = "sb_publishable_8XwYrPFvDjLIwTUHkE_V-g_IvXRatvB"; // öffentlich gedacht, das Projekt enthält keine Daten
+const SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdwbWZ4bWR4dm1sYmtndG50bHN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1NDIyNjEsImV4cCI6MjExNDExODI2MX0.xZAOtnGHEB0R-ON-HDMED-EaT91vmcu1qEJrXrgC-qo"; // ebenfalls öffentlich, nur zum Aufruf der Vorlese-Funktion
 const I = window.INHALT;
 const KR = Object.values(I.kritzel).flat();
 const EMJ = Object.entries(I.emoji).flatMap(([g, l]) => l.map((x) => ({ g, e: x[0], w: x.slice(1) })));
@@ -145,13 +146,48 @@ const Horst = {
     return out.filter(Boolean);
   },
   // Ton: ein einziges Audio-Element, das beim ersten Tippen freigeschaltet wird (nötig für iPhones)
-  spiel(L) { if (!S || !S.voice) return; this.stopp(); this.liste = L.filter((x) => x[0]).flatMap((x, i) => x[0].split("+").map((id, j) => [id, i && !j ? 1100 : j ? 350 : 0])); this.weiter(); },
-  weiter() {
-    const id = (this.liste.shift() || [])[0]; if (!id) return;
-    if (!this.el) { this.el = new Audio(); this.el.onended = () => { const L = this.liste; if (L.length) setTimeout(() => { if (this.liste === L) this.weiter(); }, L[0][1]); }; this.el.onerror = () => this.weiter(); }
-    this.el.src = "audio/" + id + ".mp3"; const p = this.el.play(); if (p) p.catch(() => {});
+  // Einträge der Warteschlange: { id } = Aufnahme, { text } = live vorgelesen, pause = Stille davor
+  jetzt: null, gen: 0,
+  spiel(L) { if (!S || !S.voice) return; this.stopp(); this.liste = L.filter((x) => x[0]).flatMap((x, i) => x[0].split("+").map((id, j) => ({ id, pause: i && !j ? 1100 : j ? 350 : 0 }))); this.weiter(); },
+  lies(T) { // live vorlesen; eine laufende Aufnahme darf vorher ausreden
+    const L = T.filter(Boolean).map((text, i) => ({ text: this.klar(text), pause: i ? 700 : 400 })); this.vorab(T);
+    if (this.jetzt && this.jetzt.id) this.liste = L; else { this.stopp(); this.liste = L; this.weiter(); }
   },
-  stopp() { this.liste = []; if (this.el) this.el.pause(); },
+  redet() { return !!this.jetzt || this.liste.length > 0; },
+  async weiter() {
+    const x = this.liste.shift(), g = ++this.gen; this.jetzt = x || null; if (!x) return;
+    if (!this.el) { this.el = new Audio(); this.el.onended = () => this.fertig(); this.el.onerror = () => { if (this.jetzt) this.fertig(); }; }
+    if (x.pause) await new Promise((f) => setTimeout(f, x.pause));
+    const url = x.id ? "audio/" + x.id + ".mp3" : await this.holen(x.text);
+    if (g !== this.gen) return; if (!url) return this.weiter();
+    this.el.src = url; const p = this.el.play(); if (p) p.catch(() => { if (g === this.gen) this.weiter(); });
+  },
+  fertig() { this.weiter(); },
+  stopp() { this.gen++; this.liste = []; this.jetzt = null; if (this.el) this.el.pause(); },
+  // ---- Live-Stimme über die Supabase-Funktion „horst“
+  live: false, cache: new Map(), fehler: 0,
+  kopf: { apikey: SB_ANON, Authorization: "Bearer " + SB_ANON },
+  async pruefen() { try { const a = await fetch(SB_URL + "/functions/v1/horst", { headers: this.kopf }); this.live = a.ok && (await a.json()).bereit === true; } catch { this.live = false; } this.fehler = 0; if (S) live(); },
+  an() { return !!(this.live && S && S.voice && S.lesen !== false && this.fehler < 3); },
+  klar: (t) => String(t).replace(/[\u0001\u0002]/g, "").replace(/\u0003/g, ". ").replace(/\(Test\)/g, "").replace(/[„“<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 480),
+  holen(t) {
+    if (!this.cache.has(t)) this.cache.set(t, (async () => {
+      const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), 12000);
+      try {
+        const a = await fetch(SB_URL + "/functions/v1/horst", { method: "POST", signal: ab.signal, headers: { ...this.kopf, "Content-Type": "application/json" }, body: JSON.stringify({ text: t }) });
+        if (!a.ok) throw new Error("stimme"); this.fehler = 0; return URL.createObjectURL(await a.blob());
+      } catch { this.fehler++; this.cache.delete(t); return null; } finally { clearTimeout(uhr); }
+    })());
+    return this.cache.get(t);
+  },
+  async vorab(T) { for (const t of T.filter(Boolean)) { if (!this.an()) return; await this.holen(this.klar(t)); } }, // nacheinander laden, damit nichts stockt
+  // Was wird in welcher Phase vorgelesen?
+  phase(t, d) {
+    if (!this.an()) { if (this.jetzt && this.jetzt.text) this.stopp(); return; }
+    const T = t === "er_write" ? ["Das Problem: " + d.f] : t === "ge_write" || t === "kl_write" ? [d.f] : t === "lu_play" ? [d.q.replace(/\{[NAD]\}/, "… hm …")]
+      : t === "satz_vote" ? d.s.map((x) => (x[0] === "Satz" ? "" : x[0] + ": ") + x[1]) : t === "lu_vote" ? d.opts : t === "ge_tipp" ? d.opts : null;
+    if (T) this.lies(T); else if (this.jetzt && this.jetzt.text) this.stopp();
+  },
   laden() { [...Object.values(I.knaller), ...Object.values(I.knallerNamen), I.knallerUeber].flat().filter((x) => x[0]).forEach((x, i) => setTimeout(() => fetch("audio/" + x[0] + ".mp3").catch(() => {}), 400 + i * 120)); }
 };
 const line = (k) => Horst.sagt(k);
@@ -164,10 +200,10 @@ const H = {
     S = { ver: 2, mode, code, players: [], ph: { k: uid(), type: "lobby", d: {} }, done: [], active: [], end: null, left: null, paused: false,
       games: mode === "pass" ? ["satz", "erf"] : ["emoji", "satz", "erf", "wer", "kritzel", "post"], len: "normal", slow: true, voice: true, used: store.get("used") || {}, stat: {}, at: Date.now() };
     if (mode !== "pass") this.add(me.id, me.name, me.em);
-    S.say = line("lobby"); Horst.laden(); Horst.spiel(S.say);
+    S.say = line("lobby"); Horst.laden(); Horst.pruefen(); Horst.spiel(S.say);
     connect(); this.sync();
   },
-  resume(s) { S = s; code = s.code; role = s.mode === "pass" ? "pass" : "host"; if (S.end) { S.left = Math.max(5000, S.end - Date.now()); S.end = null; S.paused = true; } S.players.forEach((p) => p.seen = Date.now()); connect(); this.sync(); },
+  resume(s) { S = s; Horst.pruefen(); code = s.code; role = s.mode === "pass" ? "pass" : "host"; if (S.end) { S.left = Math.max(5000, S.end - Date.now()); S.end = null; S.paused = true; } S.players.forEach((p) => p.seen = Date.now()); connect(); this.sync(); },
   add(id, name, em) {
     if (S.players.length >= MAXP) return null;
     name = clean(name, 14) || "Namenlos";
@@ -195,8 +231,9 @@ const H = {
     S.done = []; S.active = active || S.players.map((p) => p.id);
     const sec = DAUER[base];
     S.end = sec && S.mode !== "pass" ? Date.now() + sec * 1000 * (S.slow && base !== "kr_pick" ? 1.5 : 1) : null;
+    if (S.end && Horst.an()) S.end += { satz_vote: 40, lu_vote: 30, ge_tipp: 30 }[base] * 1000 || 0; // Zeit zum Zuhören
     S.left = null; S.acts = {}; passOk = false; passMe = null;
-    this.sync();
+    this.sync(); Horst.phase(type, d);
   },
   view() {
     const left = S.paused ? S.left : S.end ? Math.max(0, S.end - Date.now()) : null;
@@ -328,7 +365,7 @@ const H = {
   check() {
     if (!S || S.paused || !DAUER[S.ph.type]) return;
     const open = S.active.filter((id) => { const p = this.P(id); return p && this.on(p) && !S.done.includes(id); });
-    if (!open.length) { clearTimeout(this.c); const k = S.ph.k; this.c = setTimeout(() => { if (S && S.ph.k === k) this.advance(); }, 500); }
+    if (!open.length) { clearTimeout(this.c); const k = S.ph.k; this.c = setTimeout(() => { if (S && S.ph.k === k) { if (/_vote$|_tipp$/.test(S.ph.type) && Horst.an() && Horst.redet()) this.check(); else this.advance(); } }, 500); }
   },
   arten(n) { // normale Sätze und andere Textsorten im Wechsel, die anderen reihum
     const andere = Object.keys(I.textsorten).filter((x) => x !== "Satz"), out = []; let satz = rnd(2);
@@ -349,7 +386,7 @@ const H = {
     } else if (t === "ge_tipp") {
       this.phase("ge_r", { f: d.f, i: -1, res: S.opts.map((q, i) => ({ x: q.x, by: q.by, tipp: Object.fromEntries(Object.entries(A).filter(([id, T]) => id !== q.by && T[i]).map(([id, T]) => [id, T[i]])) })) });
     } else if (t === "ge_r" && d.i < d.res.length - 1) { // einer nach dem anderen wird enttarnt
-      const q = d.res[++d.i]; Object.entries(q.tipp).forEach(([id, x]) => { if (x === q.by) { this.give(id, 100); if (S.stat[id]) S.stat[id].spion++; } else this.give(q.by, 50); }); this.sync();
+      const q = d.res[++d.i]; Object.entries(q.tipp).forEach(([id, x]) => { if (x === q.by) { this.give(id, 100); if (S.stat[id]) S.stat[id].spion++; } else this.give(q.by, 50); }); this.sync(); if (Horst.an() && this.P(q.by)) Horst.lies(["Das war " + this.P(q.by).name + "!"]);
     } else if (t === "er_write" || t === "kl_write") {
       let o = Object.entries(A).map(([by, x]) => ({ by, x })); shuffle(t === "er_write" ? I.erfindungen.map((x) => "\u0001" + x[0] + "\u0002\u0003„" + x[1] + "“") : I.ausreden).forEach((x) => { if (o.length < 3 && !o.some((q) => q.x === x)) o.push({ by: null, x }); });
       S.opts = o = shuffle(o); const own = {}; o.forEach((q, i) => { if (q.by) own[q.by] = i; });
@@ -359,7 +396,7 @@ const H = {
       res.forEach((q) => { if (q.by) { S.stat[q.by] && (S.stat[q.by].luecke += q.v.length); } }); res.sort((a, b) => b.v.length - a.v.length);
       const q = S.steps[S.i].q; this.phase("lu_r", { res, auf: 0, f: d.f, wahr: d.f && !d.erf ? q[1] : null });
     } else if (t === "lu_r" && !d.auf) { // erst jetzt kommt raus, wer es war
-      d.auf = 1; d.res.forEach((q) => q.by && q.v.length && this.give(q.by, q.v.length * 200)); this.sync();
+      d.auf = 1; d.res.forEach((q) => q.by && q.v.length && this.give(q.by, q.v.length * 200)); this.sync(); if (Horst.an() && d.wahr) Horst.lies(["Und so ist es wirklich: " + d.wahr]);
     } else if (t === "satz_write") {
       const ids = shuffle(Object.keys(A)), n = Math.min(6, Math.max(3, ids.length));
       const cols = [0, 1, 2, 3].map((f) => {
@@ -389,11 +426,11 @@ const H = {
       });
       const step = d.step + 1, here = B.ids.filter((id) => this.P(id));
       if (step < d.total) { this.phase(step % 2 ? "po_draw" : "po_text", { pid: B.pid, step, total: d.total, ids: B.ids }, here); B.ch.forEach((_, c) => setTimeout(() => Post.push(c, step - 1), 100 + c * 90)); }
-      else { this.phase("po_show", { pid: B.pid, c: 0, i: 0, n, total: d.total, l: B.ch[0].map(() => []) }); Post.push(0, 0); Post.push(0, 1); }
+      else { this.phase("po_show", { pid: B.pid, c: 0, i: 0, n, total: d.total, l: B.ch[0].map(() => []) }); Post.push(0, 0); Post.push(0, 1); if (Horst.an()) Horst.lies([S.post.ch[0][0].x]); }
     } else if (t === "po_show") {
       if (d.i < d.total - 1) d.i++; else if (d.c < d.n - 1) { d.c++; d.i = 0; d.l = d.l.map(() => []); } else { S.post = null; this.next(); return; }
       if (d.i + 1 < d.total) Post.push(d.c, d.i + 1); else if (d.c + 1 < d.n) Post.push(d.c + 1, 0);
-      this.sync();
+      this.sync(); { const e = S.post.ch[d.c][d.i]; if (Horst.an()) { if (e.x) Horst.lies([e.x]); else if (Horst.jetzt && Horst.jetzt.text) Horst.stopp(); } }
     }
     else if (t === "kr_draw") this.phase("kr_r", { who: d.who, word: S.word, right: d.right });
     else if (S.steps) this.next();
@@ -413,7 +450,7 @@ const H = {
   },
   pause(on) {
     if (on === S.paused) return;
-    if (on) { S.left = S.end ? Math.max(3000, S.end - Date.now()) : null; S.end = null; S.paused = true; }
+    if (on) { S.left = S.end ? Math.max(3000, S.end - Date.now()) : null; S.end = null; S.paused = true; Horst.stopp(); }
     else { S.paused = false; if (S.left) S.end = Date.now() + S.left; S.left = null; S.players.forEach((p) => p.id === me.id && (p.seen = Date.now())); }
     this.sync(); if (!on) this.check();
   },
@@ -603,7 +640,8 @@ function live() {
   const l = $("#lp");
   if (l) l.innerHTML = V.players.map((p) => `<li>${chip(p, p.on ? "" : "off")}${isHost() && p.id !== me.id ? `<button class="x" data-a="kick" data-v="${h(p.id)}" aria-label="${h(p.name)} entfernen">×</button>` : ""}</li>`).join("") || "<li>Noch niemand da.</li>";
   const s = $("#startb"); if (s) { const n = V.players.length; s.disabled = n < 3 || !V.games.length; s.textContent = n < 3 ? `Noch ${3 - n} ${3 - n === 1 ? "Person" : "Personen"} nötig` : "Show starten"; }
-  document.querySelectorAll("[data-set]").forEach((b) => { const [a, x] = b.dataset.set.split(":"); b.setAttribute("aria-pressed", a === "g" ? V.games.includes(x) : a === "len" ? V.len === x : a === "slow" ? String(V.slow) === x : !!(S && S.voice)); });
+  document.querySelectorAll("[data-set^=lesen]").forEach((b) => b.hidden = !Horst.live);
+  document.querySelectorAll("[data-set]").forEach((b) => { const [a, x] = b.dataset.set.split(":"); b.setAttribute("aria-pressed", a === "g" ? V.games.includes(x) : a === "len" ? V.len === x : a === "slow" ? String(V.slow) === x : a === "lesen" ? !!(S && S.lesen !== false) : !!(S && S.voice)); });
 }
 function chrome() {
   const m = P(me.id), show = V.type !== "lobby";
@@ -675,7 +713,7 @@ function lobby() {
   return `${pass ? `<h1>Wer spielt mit?</h1><form id="pf" class="row"><input id="pn" maxlength="14" autocomplete="off" placeholder="Name" aria-label="Name" data-focus><button class="go">Dazu</button></form>` :
     H_ ? `${S.test ? `<p class="label"><b>Übungsrunde</b><br>Drei Computer-Mitspieler machen automatisch mit. Tippe auf „Show starten“.</p>` : ""}<h2 class="q">Zum Mitspielen scannen oder Code eintippen</h2><div class="ticket"><div class="qr">${qr}</div><div class="cd">${V.code}</div></div><button class="soft" data-a="share">Link verschicken</button>` : `<div class="mid"><h1>Du bist drin!</h1><p class="sub">Gleich geht’s los. Lass die Seite offen.</p></div>`}
   <h2>Mit dabei</h2><ul id="lp"></ul>${knaller()}
-  ${H_ ? `<button id="startb" class="go" data-a="start">Show starten</button><details><summary>Show einstellen</summary><p class="lb">Spiele</p><div class="togs">${pass ? "" : tg("g:emoji", "Emoji-Rätsel")}${tg("g:satz", "Satz-Unfall")}${tg("g:erf", "Miese Erfindungen")}${tg("g:wer", "Wer hat’s gesagt?")}${tg("g:klug", "Klugscheißer-Quiz")}${tg("g:luecke", "Schwarze Lücke")}${pass ? "" : tg("g:kritzel", "Kritzel-Katastrophe") + tg("g:post", "Kritzel-Post")}</div><p class="lb">Länge</p><div class="togs">${tg("len:kurz", "Kurz")}${tg("len:normal", "Normal")}${tg("len:lang", "Lang")}</div>${pass ? "" : `<p class="lb">Tempo</p><div class="togs">${tg("slow:true", "Gemütlich")}${tg("slow:false", "Flott")}</div>`}<p class="lb">Moderator</p><div class="togs">${tg("voice:1", "Horst spricht laut")}</div></details>` : ""}`;
+  ${H_ ? `<button id="startb" class="go" data-a="start">Show starten</button><details><summary>Show einstellen</summary><p class="lb">Spiele</p><div class="togs">${pass ? "" : tg("g:emoji", "Emoji-Rätsel")}${tg("g:satz", "Satz-Unfall")}${tg("g:erf", "Miese Erfindungen")}${tg("g:wer", "Wer hat’s gesagt?")}${tg("g:klug", "Klugscheißer-Quiz")}${tg("g:luecke", "Schwarze Lücke")}${pass ? "" : tg("g:kritzel", "Kritzel-Katastrophe") + tg("g:post", "Kritzel-Post")}</div><p class="lb">Länge</p><div class="togs">${tg("len:kurz", "Kurz")}${tg("len:normal", "Normal")}${tg("len:lang", "Lang")}</div>${pass ? "" : `<p class="lb">Tempo</p><div class="togs">${tg("slow:true", "Gemütlich")}${tg("slow:false", "Flott")}</div>`}<p class="lb">Moderator</p><div class="togs">${tg("voice:1", "Horst spricht laut")}${tg("lesen:1", "Horst liest alles vor")}</div></details>` : ""}`;
 }
 
 // ---------------------------------------------------------------- Startseite
@@ -728,7 +766,7 @@ const A = {
   resume() { const s = store.get("host"); if (s) { H.resume(s); wake(); } },
   em(b) { me.em = +b.dataset.v; store.set("me", me); document.querySelectorAll(".emos button").forEach((x, i) => x.setAttribute("aria-pressed", i === me.em)); },
   start() { if (S.players.length >= 3 && S.games.length) H.start(); },
-  set(b) { const [a, x] = b.dataset.set.split(":"); if (a === "g") { const all = ["emoji", "satz", "erf", "wer", "klug", "luecke", "kritzel", "post"], s = new Set(S.games); s.has(x) ? s.delete(x) : s.add(x); S.games = all.filter((g) => s.has(g)); } if (a === "len") S.len = x; if (a === "slow") S.slow = x === "true"; if (a === "voice") { S.voice = !S.voice; if (S.voice) Horst.spiel(S.say); else Horst.stopp(); } H.sync(); },
+  set(b) { const [a, x] = b.dataset.set.split(":"); if (a === "g") { const all = ["emoji", "satz", "erf", "wer", "klug", "luecke", "kritzel", "post"], s = new Set(S.games); s.has(x) ? s.delete(x) : s.add(x); S.games = all.filter((g) => s.has(g)); } if (a === "len") S.len = x; if (a === "slow") S.slow = x === "true"; if (a === "lesen") S.lesen = S.lesen === false; if (a === "voice") { S.voice = !S.voice; if (S.voice) Horst.spiel(S.say); else Horst.stopp(); } H.sync(); },
   kick(b) { const id = b.dataset.v; (S.ban ||= []).push(id); send({ t: "kick", id }); H.bye(id); },
   async share() { const d = { title: "Die Silvester-Show", text: `Spiel mit! Code ${V.code}`, url: link() }; try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(link()); toast("Link kopiert"); } } catch {} },
   next() { if (!V || S.ph.k !== V.k || Date.now() - (A.lt || 0) < 400) return; A.lt = Date.now(); H.advance(); },
