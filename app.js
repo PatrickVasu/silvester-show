@@ -111,6 +111,7 @@ const SPIELE = {
   post: { n: "Kritzel-Post", s: ["Jeder schreibt einen verrückten Satz.", "Der Nächste malt ihn. Der Übernächste sieht nur das Bild und beschreibt es. So geht es reihum.", "Am Ende blättern wir durch, was aus den Sätzen geworden ist. Tippt auf 😂, wenn ihr lachen müsst."], p: "50 Punkte für jeden, der über deinen Beitrag lacht." }
 };
 // Horst merkt sich über Runden hinweg, was er schon gesagt hat
+const STILLE = "data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
 const Horst = {
   el: null, liste: [],
   zahl: null, // auch ohne Browserspeicher (z. B. privater Modus) im Gedächtnis
@@ -155,19 +156,30 @@ const Horst = {
   },
   redet() { return !!this.jetzt || this.liste.length > 0; },
   async weiter() {
-    const x = this.liste.shift(), g = ++this.gen; this.jetzt = x || null; if (!x) return;
-    if (!this.el) { this.el = new Audio(); this.el.onended = () => this.fertig(); this.el.onerror = () => { if (this.jetzt) this.fertig(); }; }
+    const x = this.liste.shift(), g = ++this.gen; this.jetzt = x || null; this.laut = false; this.zeig(); if (!x) return;
+    this.bereit();
     if (x.pause) await new Promise((f) => setTimeout(f, x.pause));
     const url = x.id ? "audio/" + x.id + ".mp3" : await this.holen(x.text);
     if (g !== this.gen) return; if (!url) return this.weiter();
-    this.el.src = url; const p = this.el.play(); if (p) p.catch(() => { if (g === this.gen) this.weiter(); });
+    this.leer = false; this.laut = true; this.zeig(); this.el.src = url; const p = this.el.play(); if (p) p.catch(() => { if (g === this.gen) this.weiter(); });
   },
   fertig() { this.weiter(); },
-  stopp() { this.gen++; this.liste = []; this.jetzt = null; if (this.el) this.el.pause(); },
+  stopp() { this.gen++; this.liste = []; this.jetzt = null; if (this.el) this.el.pause(); this.zeig(); },
+  bereit() { if (this.el) return; this.el = new Audio(); this.el.onended = () => { if (!this.leer) this.fertig(); }; this.el.onerror = () => { if (this.jetzt && !this.leer) this.fertig(); }; },
+  // Antippen des Hörers: geht auf jedem Handy, auch bei Gästen; noch mal tippen hält an
+  leer: false, laut: false,
+  tippen(t) {
+    if (this.jetzt && this.jetzt.text === t) return this.stopp();
+    this.stopp(); this.bereit();
+    // iPhones erlauben Ton nur direkt beim Tippen: erst Stille abspielen, dann ist der Lautsprecher für die Stimme frei
+    this.leer = true; this.el.src = STILLE; const p = this.el.play(); if (p) p.catch(() => {});
+    this.liste = [{ text: t, pause: 0 }]; this.weiter();
+  },
+  zeig() { document.querySelectorAll(".ton").forEach((b) => { const an = !!this.jetzt && this.jetzt.text === b.dataset.t; b.textContent = !an ? "🎧" : this.laut ? "⏹" : "…"; b.setAttribute("aria-label", an ? "Vorlesen anhalten" : "Vorlesen"); b.classList.toggle("an", an); }); },
   // ---- Live-Stimme über die Supabase-Funktion „horst“
   live: false, cache: new Map(), fehler: 0,
   kopf: { apikey: SB_ANON, Authorization: "Bearer " + SB_ANON },
-  async pruefen() { try { const a = await fetch(SB_URL + "/functions/v1/horst", { headers: this.kopf }); this.live = a.ok && (await a.json()).bereit === true; } catch { this.live = false; } this.fehler = 0; if (S) live(); },
+  async pruefen() { try { const a = await fetch(SB_URL + "/functions/v1/horst", { headers: this.kopf }); this.live = a.ok && (await a.json()).bereit === true; } catch { this.live = false; } this.fehler = 0; if (S) H.sync(); },
   an() { return !!(this.live && S && S.voice && S.lesen !== false && this.fehler < 3); },
   klar: (t) => String(t).replace(/[\u0001\u0002]/g, "").replace(/\u0003/g, ". ").replace(/\(Test\)/g, "").replace(/[„“<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 480),
   holen(t) {
@@ -185,7 +197,7 @@ const Horst = {
   phase(t, d) {
     if (!this.an()) { if (this.jetzt && this.jetzt.text) this.stopp(); return; }
     const T = t === "er_write" ? ["Das Problem: " + d.f] : t === "ge_write" || t === "kl_write" ? [d.f] : t === "lu_play" ? [d.q.replace(/\{[NAD]\}/, "… hm …")]
-      : t === "satz_vote" ? d.s.map((x) => (x[0] === "Satz" ? "" : x[0] + ": ") + x[1]) : t === "lu_vote" ? d.opts : t === "ge_tipp" ? d.opts : null;
+      : t === "satz_vote" ? d.s.map(satzText) : t === "lu_vote" ? d.opts : t === "ge_tipp" ? d.opts : null;
     if (T) this.lies(T); else if (this.jetzt && this.jetzt.text) this.stopp();
   },
   laden() { [...Object.values(I.knaller), ...Object.values(I.knallerNamen), I.knallerUeber].flat().filter((x) => x[0]).forEach((x, i) => setTimeout(() => fetch("audio/" + x[0] + ".mp3").catch(() => {}), 400 + i * 120)); }
@@ -237,7 +249,7 @@ const H = {
   },
   view() {
     const left = S.paused ? S.left : S.end ? Math.max(0, S.end - Date.now()) : null;
-    return { code: S.code, mode: S.mode, k: S.ph.k, type: S.ph.type, d: S.ph.d, left, paused: S.paused, done: S.done, active: S.active, say: S.say, gain: S.gain || {}, games: S.games, len: S.len, slow: S.slow,
+    return { code: S.code, mode: S.mode, k: S.ph.k, type: S.ph.type, d: S.ph.d, left, paused: S.paused, done: S.done, active: S.active, say: S.say, vor: Horst.live, gain: S.gain || {}, games: S.games, len: S.len, slow: S.slow,
       step: S.steps ? [S.i, S.steps.length] : null, players: S.players.map((p) => ({ id: p.id, name: p.name, em: p.em, score: p.score, on: this.on(p) })) };
   },
   sync() {
@@ -587,7 +599,7 @@ function setView(v) {
   if (!Array.isArray(v.say)) v.say = v.say ? [["", v.say]] : []; // Runden aus einer älteren Version
   const neu = !V || V.k !== v.k;
   V = v;
-  if (neu) { if (v.type !== "kr_r") Ink.reset(v.k); pend = null; draft = {}; }
+  if (neu) { if (role === "gast") Horst.stopp(); if (v.type !== "kr_r") Ink.reset(v.k); pend = null; draft = {}; }
   if (v.type === "kr_draw") Ink.reset(v.k);
   if (pend && v.done.includes(me.id)) pend = null;
   endAt = v.left != null ? Date.now() + v.left : 0;
@@ -599,6 +611,9 @@ const nm = (id) => h(P(id).name);
 const chip = (p, x = "") => `<span class="chip ${x}"><i>${EMO[p.em] || "🦄"}</i>${h(p.name)}</span>`;
 const isHost = () => role === "host" || role === "pass";
 const knaller = () => `<figure class="knaller"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="#FFD9B0"/><path d="M9 30C8 10 26 4 34 7c14-3 24 9 21 23-5-3-8-9-9-13-9 6-24 4-30 1-2 4-4 9-7 12Z" fill="#5A2A12"/><circle cx="24" cy="33" r="3" fill="#10261E"/><circle cx="41" cy="33" r="3" fill="#10261E"/><path d="M18 43c5-5 11-4 14-1 3-3 9-4 14 1-5 4-11 3-14 0-3 3-9 4-14 0Z" fill="#5A2A12"/><path d="m32 57-11-6v13l11-5 11 5V51Z" fill="#E8347A"/></svg><figcaption>${V.say.map((x) => `<p>${h(x[1])}</p>`).join("")}</figcaption></figure>`;
+// Text mit Hörer zum Antippen; der Hörer liegt neben der Karte, damit er keine Stimme auslöst
+const satzText = (s) => (s[0] === "Satz" ? "" : s[0] + ": ") + s[1];
+const mt = (text, html) => V.vor && text ? `<div class="mt">${html}<button class="ton" data-a="ton" data-t="${h(Horst.klar(text))}" aria-label="Vorlesen">🎧</button></div>` : html;
 const schritte = (l) => `<ol class="schritte">${l.map((x) => `<li>${x}</li>`).join("")}</ol>`;
 const nextBtn = (t = "Weiter") => isHost() ? `<button class="go" data-a="next">${t}</button>` : `<p class="hint">Weiter geht es, wenn der Gastgeber tippt.</p>`;
 
@@ -640,6 +655,7 @@ function live() {
   const l = $("#lp");
   if (l) l.innerHTML = V.players.map((p) => `<li>${chip(p, p.on ? "" : "off")}${isHost() && p.id !== me.id ? `<button class="x" data-a="kick" data-v="${h(p.id)}" aria-label="${h(p.name)} entfernen">×</button>` : ""}</li>`).join("") || "<li>Noch niemand da.</li>";
   const s = $("#startb"); if (s) { const n = V.players.length; s.disabled = n < 3 || !V.games.length; s.textContent = n < 3 ? `Noch ${3 - n} ${3 - n === 1 ? "Person" : "Personen"} nötig` : "Show starten"; }
+  Horst.zeig();
   document.querySelectorAll("[data-set^=lesen]").forEach((b) => b.hidden = !Horst.live);
   document.querySelectorAll("[data-set]").forEach((b) => { const [a, x] = b.dataset.set.split(":"); b.setAttribute("aria-pressed", a === "g" ? V.games.includes(x) : a === "len" ? V.len === x : a === "slow" ? String(V.slow) === x : a === "lesen" ? !!(S && S.lesen !== false) : !!(S && S.voice)); });
 }
@@ -669,20 +685,20 @@ function screen() {
     case "hallo": { const g = V.players.find((p) => p.id === d.host), namen = V.games.map((x) => SPIELE[x].n);
       return `<div class="mid"><h1 class="huge">So läuft’s</h1>${schritte(role === "pass" ? ["Ihr reicht ein Handy herum. Oben steht immer, wer dran ist.", "Wer dran ist, tippt heimlich. Alle anderen gucken weg.", "Die Auflösung lest ihr zusammen. Dafür gibt es Punkte."] : ["Jeder spielt an seinem eigenen Handy. Was zu tun ist, steht immer auf dem Bildschirm.", "Oben brennt eine Wunderkerze ab. So lange habt ihr Zeit.", `${isHost() ? "Du bist Gastgeber und tippst" : `${g ? h(g.name) : "Der Gastgeber"} tippt`} auf Weiter. Alle anderen müssen dafür nichts tun.`, "Seite aus Versehen zu? Einfach den Link wieder öffnen, eure Punkte bleiben da."])}<div class="label"><b>${namen.length === 1 ? "Heute im Programm" : `${namen.length} Spiele und ein Finale`}</b><p>${namen.join(", ")}</p></div>${knaller()}${nextBtn("Verstanden, los!")}</div>`; }
     case "intro": { const g = SPIELE[d.g]; return `<div class="mid"><h1 class="huge">${g.n}</h1>${schritte(g.s)}${g.b ? `<div class="label"><b>Beispiel: ${g.b[0]}</b><p>Deine Lüge: „${g.b[1]}“</p><p>Die Wahrheit: ${g.b[2]}</p></div>` : ""}<p class="pts">${g.p}</p>${knaller()}${nextBtn("Los geht’s")}</div>`; }
-    case "er_write": return `<h2 class="q">Das Problem:</h2><p class="lsatz">${h(d.f)}</p><label for="er0">Name deiner Erfindung</label><input id="er0" class="er" data-focus maxlength="40" autocomplete="off" placeholder="z. B. Der Raus-Föhn 3000"><label for="er1">Werbespruch</label><textarea id="er1" class="er" maxlength="90" rows="2" placeholder="z. B. Pustet auch die letzte Tante vor die Tür."></textarea><button class="soft" data-a="erfwurf">🎲 Erfindung würfeln</button><button class="go" data-a="erf">Zum Patent anmelden</button>`;
-    case "ge_write": return `<p class="lsatz">${h(d.f)}</p><label for="tx">Deine Antwort</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="Niemand sieht, dass sie von dir ist. Noch nicht."></textarea><button class="go" data-a="lie">Abgeben</button>`;
-    case "ge_tipp": return `<h2 class="q">${h(d.f)}</h2><h1>Von wem ist das?</h1><div class="list">${d.opts.map((o, i) => d.own[id] === i ? "" : `<div class="label"><p>${h(o)}</p><select class="wt" data-n="${i}" aria-label="Wer hat das gesagt?"><option value="">Wer war’s?</option>${V.players.filter((p) => p.id !== id).map((p) => `<option value="${h(p.id)}">${EMO[p.em]} ${h(p.name)}</option>`).join("")}</select></div>`).join("")}</div><p id="wth" class="label pink" role="alert" hidden>Da fehlt noch ein Tipp. Du kannst trotzdem abgeben, tippe dann einfach noch mal.</p><button class="go" data-a="tipps">Tipps abgeben</button>`;
+    case "er_write": return `<h2 class="q">Das Problem:</h2>${mt("Das Problem: " + d.f, `<p class="lsatz">${h(d.f)}</p>`)}<label for="er0">Name deiner Erfindung</label><input id="er0" class="er" data-focus maxlength="40" autocomplete="off" placeholder="z. B. Der Raus-Föhn 3000"><label for="er1">Werbespruch</label><textarea id="er1" class="er" maxlength="90" rows="2" placeholder="z. B. Pustet auch die letzte Tante vor die Tür."></textarea><button class="soft" data-a="erfwurf">🎲 Erfindung würfeln</button><button class="go" data-a="erf">Zum Patent anmelden</button>`;
+    case "ge_write": return `${mt(d.f, `<p class="lsatz">${h(d.f)}</p>`)}<label for="tx">Deine Antwort</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="Niemand sieht, dass sie von dir ist. Noch nicht."></textarea><button class="go" data-a="lie">Abgeben</button>`;
+    case "ge_tipp": return `<h2 class="q">${h(d.f)}</h2><h1>Von wem ist das?</h1><div class="list">${d.opts.map((o, i) => d.own[id] === i ? "" : mt(o, `<div class="label"><p>${h(o)}</p><select class="wt" data-n="${i}" aria-label="Wer hat das gesagt?"><option value="">Wer war’s?</option>${V.players.filter((p) => p.id !== id).map((p) => `<option value="${h(p.id)}">${EMO[p.em]} ${h(p.name)}</option>`).join("")}</select></div>`)).join("")}</div><p id="wth" class="label pink" role="alert" hidden>Da fehlt noch ein Tipp. Du kannst trotzdem abgeben, tippe dann einfach noch mal.</p><button class="go" data-a="tipps">Tipps abgeben</button>`;
     case "ge_r": { const fertig = d.i >= d.res.length - 1;
-      return `<h2 class="q">${h(d.f)}</h2><h1>${d.i < 0 ? "Jetzt wird enttarnt" : fertig ? "Alle enttarnt" : "Und das war …"}</h1><div class="list">${d.res.map((q, i) => { const T = Object.entries(q.tipp), ja = T.filter(([, x]) => x === q.by); return `<div class="label ${i <= d.i ? "gold" : ""} ${i === d.i ? "neu" : ""}"><p>${h(q.x)}</p>${i <= d.i ? `<b class="autor">${EMO[P(q.by).em]} ${nm(q.by)}</b><small>${!T.length ? "Niemand hat getippt." : ja.length ? `Erkannt von ${ja.map(([x]) => nm(x)).join(", ")}.` : "Niemand hat es erkannt!"}${T.length > ja.length ? ` Verdächtigt: ${[...new Set(T.filter(([, x]) => x !== q.by).map(([, x]) => x))].map(nm).join(", ")}.` : ""}</small>` : ""}</div>`; }).join("") || `<p class="lead">Niemand hat geantwortet. Feiglinge.</p>`}</div>${isHost() ? `<button class="go" data-a="next">${fertig ? "Weiter" : d.i < 0 ? "Ersten enttarnen" : "Nächsten enttarnen"}</button>` : `<p class="hint">Der Gastgeber enttarnt.</p>`}`; }
-    case "kl_write": return `<p class="lsatz">${h(d.f)}</p><label for="tx">Deine beste falsche Antwort</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="Hauptsache lustig"></textarea><button class="soft" data-a="idee">🎲 Ausrede würfeln</button><button class="go" data-a="lie">Abgeben</button>`;
+      return `<h2 class="q">${h(d.f)}</h2><h1>${d.i < 0 ? "Jetzt wird enttarnt" : fertig ? "Alle enttarnt" : "Und das war …"}</h1><div class="list">${d.res.map((q, i) => { const T = Object.entries(q.tipp), ja = T.filter(([, x]) => x === q.by); return mt(q.x, `<div class="label ${i <= d.i ? "gold" : ""} ${i === d.i ? "neu" : ""}"><p>${h(q.x)}</p>${i <= d.i ? `<b class="autor">${EMO[P(q.by).em]} ${nm(q.by)}</b><small>${!T.length ? "Niemand hat getippt." : ja.length ? `Erkannt von ${ja.map(([x]) => nm(x)).join(", ")}.` : "Niemand hat es erkannt!"}${T.length > ja.length ? ` Verdächtigt: ${[...new Set(T.filter(([, x]) => x !== q.by).map(([, x]) => x))].map(nm).join(", ")}.` : ""}</small>` : ""}</div>`); }).join("") || `<p class="lead">Niemand hat geantwortet. Feiglinge.</p>`}</div>${isHost() ? `<button class="go" data-a="next">${fertig ? "Weiter" : d.i < 0 ? "Ersten enttarnen" : "Nächsten enttarnen"}</button>` : `<p class="hint">Der Gastgeber enttarnt.</p>`}`; }
+    case "kl_write": return `${mt(d.f, `<p class="lsatz">${h(d.f)}</p>`)}<label for="tx">Deine beste falsche Antwort</label><textarea id="tx" data-focus maxlength="90" rows="3" placeholder="Hauptsache lustig"></textarea><button class="soft" data-a="idee">🎲 Ausrede würfeln</button><button class="go" data-a="lie">Abgeben</button>`;
     case "lu_play": { const hand = d.hand[id] || [];
-      return `<p class="lsatz">${h(d.q).replace(/\{[NAD]\}/, `<span class="loch"><i>Lücke</i></span>`)}</p><h2 class="q">Deine Karten</h2><div class="hand">${hand.map((k, i) => `<button class="karte" data-a="act" data-n="${i}">${h(window.Satzbau.karte(k))}</button>`).join("")}</div>${d.tausch.includes(id) ? "" : `<button class="soft" data-a="tausch">Alle Karten tauschen (geht nur einmal)</button>`}`; }
-    case "lu_vote": return `${d.f ? `<h2 class="q">${d.erf ? "Welche Erfindung kaufst du sofort?" : "Welche Antwort ist die beste?"}</h2><h1>${h(d.f)}</h1>` : `<h1>Welcher Satz ist der böseste?</h1>`}<div class="list">${d.opts.map((o, i) => `<button class="label" data-a="act" data-n="${i}" ${d.own[id] === i ? "disabled" : ""}>${fett(o)}${d.own[id] === i ? `<small>${d.erf ? "Deine eigene Erfindung" : d.f ? "Deine eigene Antwort" : "Deine eigene Karte"}</small>` : ""}</button>`).join("")}</div>`;
+      return `${mt(d.q.replace(/\{[NAD]\}/, "… hm …"), `<p class="lsatz">${h(d.q).replace(/\{[NAD]\}/, `<span class="loch"><i>Lücke</i></span>`)}</p>`)}<h2 class="q">Deine Karten</h2><div class="hand">${hand.map((k, i) => `<button class="karte" data-a="act" data-n="${i}">${h(window.Satzbau.karte(k))}</button>`).join("")}</div>${d.tausch.includes(id) ? "" : `<button class="soft" data-a="tausch">Alle Karten tauschen (geht nur einmal)</button>`}`; }
+    case "lu_vote": return `${d.f ? `<h2 class="q">${d.erf ? "Welche Erfindung kaufst du sofort?" : "Welche Antwort ist die beste?"}</h2><h1>${h(d.f)}</h1>` : `<h1>Welcher Satz ist der böseste?</h1>`}<div class="list">${d.opts.map((o, i) => mt(o, `<button class="label" data-a="act" data-n="${i}" ${d.own[id] === i ? "disabled" : ""}>${fett(o)}${d.own[id] === i ? `<small>${d.erf ? "Deine eigene Erfindung" : d.f ? "Deine eigene Antwort" : "Deine eigene Karte"}</small>` : ""}</button>`)).join("")}</div>`;
     case "lu_r": { const max = d.res[0] ? d.res[0].v.length : 0;
-      return `${d.f ? `<h2 class="q">${h(d.f)}</h2>` : ""}<h1>${d.auf ? "Diese Leute brauchen Hilfe" : "Das Urteil ist gefallen"}</h1>${d.auf && d.wahr ? `<div class="label pink"><b>Und so ist es wirklich</b><p>${h(d.wahr)}</p></div>` : ""}<div class="list">${d.res.map((r) => `<div class="label ${max && r.v.length === max ? "gold" : ""}"><p>${fett(r.x)}</p><small>${r.v.length} ${r.v.length === 1 ? "Stimme" : "Stimmen"}</small>${d.auf ? `<div class="chips">${r.by ? chip(P(r.by)) : "Das war Horst Knaller."}</div>` : ""}</div>`).join("")}</div>${d.auf ? nextBtn() : isHost() ? `<button class="go" data-a="next">Wer war das?</button>` : `<p class="hint">Gleich kommt raus, ${d.f ? "wer was geschrieben hat" : "wer welche Karte gelegt hat"}.</p>`}`; }
+      return `${d.f ? `<h2 class="q">${h(d.f)}</h2>` : ""}<h1>${d.auf ? "Diese Leute brauchen Hilfe" : "Das Urteil ist gefallen"}</h1>${d.auf && d.wahr ? `${mt("Und so ist es wirklich: " + d.wahr, `<div class="label pink"><b>Und so ist es wirklich</b><p>${h(d.wahr)}</p></div>`)}` : ""}<div class="list">${d.res.map((r) => mt(r.x, `<div class="label ${max && r.v.length === max ? "gold" : ""}"><p>${fett(r.x)}</p><small>${r.v.length} ${r.v.length === 1 ? "Stimme" : "Stimmen"}</small>${d.auf ? `<div class="chips">${r.by ? chip(P(r.by)) : "Das war Horst Knaller."}</div>` : ""}</div>`)).join("")}</div>${d.auf ? nextBtn() : isHost() ? `<button class="go" data-a="next">Wer war das?</button>` : `<p class="hint">Gleich kommt raus, ${d.f ? "wer was geschrieben hat" : "wer welche Karte gelegt hat"}.</p>`}`; }
     case "satz_write": return `<h1>Vier Zutaten für den Unfall</h1><p class="sub">Ein Wort reicht jeweils. Alles landet in verschiedenen Texten.</p>${I.satzFelder.map((f, i) => `<label for="s${i}">${f.f}</label><input id="s${i}" class="sz" maxlength="45" autocomplete="off" placeholder="${f.b}" ${i ? "" : "data-focus"}>${i === 1 ? `<p id="gfh" class="label pink" role="alert" hidden></p>` : ""}`).join("")}<button class="go" data-a="satz">Abgeben</button>`;
-    case "satz_vote": return `<h1>Was ist der schlimmste Unfall?</h1><div class="list">${d.s.map((s, i) => `<button class="label satz" data-a="act" data-n="${i}">${s[0] === "Satz" ? "" : `<small>${h(s[0])}</small>`}${fett(s[1])}</button>`).join("")}</div>`;
-    case "satz_r": return `<h1>Der Totalschaden</h1><div class="list">${d.res.map((r, i) => `<div class="label ${!i && r.v ? "gold" : ""} satz">${r.s[0] === "Satz" ? "" : `<small>${h(r.s[0])}</small>`}${fett(r.s[1])}<div class="chips"><small>${r.v} ${r.v === 1 ? "Stimme" : "Stimmen"}, schuld: ${[...new Set(r.by)].map((x) => x ? nm(x) : "Horst").join(", ")}</small></div></div>`).join("")}</div>${nextBtn()}`;
+    case "satz_vote": return `<h1>Was ist der schlimmste Unfall?</h1><div class="list">${d.s.map((s, i) => mt(satzText(s), `<button class="label satz" data-a="act" data-n="${i}">${s[0] === "Satz" ? "" : `<small>${h(s[0])}</small>`}${fett(s[1])}</button>`)).join("")}</div>`;
+    case "satz_r": return `<h1>Der Totalschaden</h1><div class="list">${d.res.map((r, i) => mt(satzText(r.s), `<div class="label ${!i && r.v ? "gold" : ""} satz">${r.s[0] === "Satz" ? "" : `<small>${h(r.s[0])}</small>`}${fett(r.s[1])}<div class="chips"><small>${r.v} ${r.v === 1 ? "Stimme" : "Stimmen"}, schuld: ${[...new Set(r.by)].map((x) => x ? nm(x) : "Horst").join(", ")}</small></div></div>`)).join("")}</div>${nextBtn()}`;
     case "kr_pick": return d.who === me.id ? (done ? `<div class="mid"><h1>Gleich geht’s los</h1></div>` : `<h1>Du malst! Such dir etwas aus.</h1><div class="list">${d.opts.map((o) => `<button class="label" data-a="act" data-v="${h(o.w)}"><small>${h(o.g)}</small><b>${h(o.w)}</b></button>`).join("")}</div><button class="soft" data-a="neu">Andere Begriffe zeigen</button>`) : `<div class="mid"><div class="big">${EMO[P(d.who).em]}</div><h1>${nm(d.who)} malt gleich</h1><p class="sub">Senkt eure Erwartungen.</p></div>`;
     case "kr_draw": { const D = d.who === me.id, cv = `<canvas id="cv" width="800" height="800" class="${D ? "dr" : ""}" aria-label="Zeichenfläche"></canvas>`;
       if (D) return `<h2 class="q">Male:</h2><h1>${h(d.word)}</h1>${cv}${tools()}<ul id="feed"></ul>${isHost() ? `<button class="soft" data-a="skip">Auflösen</button>` : ""}`;
@@ -696,7 +712,7 @@ function screen() {
     case "po_draw": { const m = Post.mine(); if (Post.need().length) return `<div class="mid"><h1>Deine Post kommt gleich …</h1></div>`;
       return `<h2 class="q">Male diesen Satz:</h2><h1>${h(Post.get(...m).x)}</h1><canvas id="cv" width="800" height="800" class="dr" aria-label="Zeichenfläche"></canvas>${tools()}<button class="go" data-a="bild">Bild abschicken</button>`; }
     case "po_show": { const E = Array.from({ length: d.i + 1 }, (_, i) => [Post.get(d.c, i), i]), last = d.i === d.total - 1;
-      return `<h2 class="q">Kritzel-Post ${d.c + 1} von ${d.n}</h2>${E.map(([e, i]) => !e ? `<p class="sub">Seite wird geladen …</p>` : `<section class="blatt"><p class="wer">${e.by ? `${EMO[P(e.by).em]} ${nm(e.by)}` : "Horst Knaller"} ${e.d ? (e.d.length ? "malt" : "malt leider gar nichts") : i ? "sieht" : "schreibt"}:</p>${e.d ? bild(d.c, i) : `<p class="spruch">${h(e.x)}</p>`}<button class="lach" data-a="lach" data-n="${i}" ${e.by === me.id ? "disabled" : ""} aria-label="Darüber lachen"></button></section>`).join("")}${isHost() ? `<button class="go" data-a="next">${!last ? "Weiterblättern" : d.c < d.n - 1 ? "Nächste Geschichte" : "Fertig"}</button>` : `<p class="hint">Der Gastgeber blättert um.</p>`}`; }
+      return `<h2 class="q">Kritzel-Post ${d.c + 1} von ${d.n}</h2>${E.map(([e, i]) => !e ? `<p class="sub">Seite wird geladen …</p>` : `<section class="blatt"><p class="wer">${e.by ? `${EMO[P(e.by).em]} ${nm(e.by)}` : "Horst Knaller"} ${e.d ? (e.d.length ? "malt" : "malt leider gar nichts") : i ? "sieht" : "schreibt"}:</p>${e.d ? bild(d.c, i) : mt(e.x, `<p class="spruch">${h(e.x)}</p>`)}<button class="lach" data-a="lach" data-n="${i}" ${e.by === me.id ? "disabled" : ""} aria-label="Darüber lachen"></button></section>`).join("")}${isHost() ? `<button class="go" data-a="next">${!last ? "Weiterblättern" : d.c < d.n - 1 ? "Nächste Geschichte" : "Fertig"}</button>` : `<p class="hint">Der Gastgeber blättert um.</p>`}`; }
     case "kr_r": return `<h2 class="q">Das war doch ganz klar:</h2><h1>${h(d.word)}</h1><canvas id="cv" width="800" height="800" aria-label="Zeichnung"></canvas><p class="lead">${d.right.length ? `Erkannt von ${d.right.map(nm).join(", ")}.` : `Niemand hat es erkannt. ${nm(d.who)} bleibt bitte bei Buchstaben.`}</p>${nextBtn()}`;
     case "score": return `<h1 class="huge">Zwischenstand</h1>${rank()}${knaller()}${nextBtn("Nächstes Spiel")}`;
     case "finale": { const R = V.players.slice().sort((a, b) => b.score - a.score), A = (p) => d.a[p.id]; 
@@ -773,6 +789,7 @@ const A = {
   skip() { H.advance(); },
   act(b) { act(b.dataset.n != null ? +b.dataset.n : b.dataset.v); },
   neu() { if (role === "host") H.act(me.id, V.k, "*neu*"); else send({ t: "act", id: me.id, k: V.k, a: "*neu*" }); },
+  ton(b) { Horst.tippen(b.dataset.t); },
   idee() { const x = pick((V.type === "kl_write" ? I.ausreden : I.ideen).filter((q) => q !== $("#tx").value)); $("#tx").value = x; draft.x = x; },
   bild() { const x = sauber(Ink.st); if (!x.length) return toast("Mal erst etwas!"); act(x); },
   tausch() { if (role === "gast") send({ t: "act", id: me.id, k: V.k, a: "*tausch*" }); else H.act(self(), V.k, "*tausch*"); },
